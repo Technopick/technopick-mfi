@@ -99,8 +99,11 @@ bash "$B/mfi-release-install.sh" "$WORK/dist/mfi-1.0.0-ci.tar.gz"
 if bash "$B/mfi-release-activate.sh" 1.0.0-ci; then ok "1.0.0 active, both services ready in production mode"; else bad "1.0.0 did not start"; fi
 journalctl -u mfi-core-banking -o cat --no-pager | grep -q "Startup checks for environment 'production' passed" \
   && ok "core banking ran its production startup checks" || bad "core banking production checks not logged"
-journalctl -u mfi-integration -o cat --no-pager | grep -q "Startup checks for environment 'production' passed" \
-  && ok "integration runtime ran its production startup checks" || bad "integration production checks not logged"
+if journalctl -u mfi-integration -o cat --no-pager | grep -q "Startup checks for environment 'production' passed"; then
+  ok "integration runtime ran its production startup checks"
+else
+  bad "integration production checks not logged"; journalctl -u mfi-integration -o cat --no-pager | head -60 | sed 's/^/    | /'
+fi
 for u in mfi-core-banking mfi-integration; do
   pid="$(systemctl show -p MainPID --value $u.service)"
   [[ "$(ps -o user= -p "$pid")" == "mfi" ]] && ok "$u runs as user mfi" || bad "$u does not run as mfi"
@@ -123,7 +126,8 @@ done
 chmod 0600 /etc/mfi/tls/*.key
 rm -f /etc/nginx/sites-enabled/default
 cp /opt/mfi/current/deploy/nginx/mfi.conf /etc/nginx/conf.d/mfi.conf
-nginx -t 2>&1 | tail -2 && systemctl reload nginx
+if nginx -t 2>&1 | tail -3; then systemctl reload nginx; fi
+nginx -t > /dev/null 2>&1 && ok "nginx configuration accepted" || bad "nginx configuration refused"
 S=(--resolve staff.example.co.ke:443:127.0.0.1 --resolve callbacks.example.co.ke:443:127.0.0.1 --resolve other.example.co.ke:443:127.0.0.1 -k -s)
 code() { curl "${S[@]}" -o /dev/null -w '%{http_code}' "$@" || true; }
 [[ "$(code https://staff.example.co.ke/)" == 200 ]] && curl "${S[@]}" https://staff.example.co.ke/ | grep -q '<div id="root">' \
