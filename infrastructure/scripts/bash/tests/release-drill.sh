@@ -6,13 +6,15 @@
 # activates a broken release and sees it rolled back automatically, refuses a tampered archive,
 # and rolls back by hand. Never run it on a real server.
 #
-# Usage:  sudo -E release-drill.sh            (from the repository root, artifacts already built)
+# Usage:  sudo env PGHOST=.. PGUSER=.. PGPASSWORD=.. JAVA_HOME=.. RABBIT_USER=.. RABBIT_PASSWORD=.. release-drill.sh
+#         (artifacts already built)
 # Env:    PGHOST PGPORT PGUSER PGPASSWORD   administrator of the TEST database server
 #         JAVA_HOME                         Java 25
 #         RABBIT_USER RABBIT_PASSWORD       TEST broker on localhost
 # =============================================================================
 set -euo pipefail
-[[ $EUID -eq 0 ]] || { echo "run with sudo -E" >&2; exit 1; }
+[[ $EUID -eq 0 ]] || { echo "run as root (see Usage)" >&2; exit 1; }
+: "${PGHOST:?}" "${PGUSER:?}" "${PGPASSWORD:?}" "${JAVA_HOME:?}" "${RABBIT_USER:?}" "${RABBIT_PASSWORD:?}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 B="$REPO/infrastructure/scripts/bash"
 WORK="$(mktemp -d)"

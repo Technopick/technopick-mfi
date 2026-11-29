@@ -233,7 +233,9 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq nginx > /dev/null && nginx -v
       - name: Drill (production mode, real systemd units, nginx with TLS)
         run: |
-          sudo -E env "PATH=$PATH" bash infrastructure/scripts/bash/tests/release-drill.sh 2>&1 | tee drill.txt
+          sudo env "PATH=$PATH" "JAVA_HOME=$JAVA_HOME" "PGHOST=$PGHOST" "PGUSER=$PGUSER" "PGPASSWORD=$PGPASSWORD" \
+            "RABBIT_USER=$RABBIT_USER" "RABBIT_PASSWORD=$RABBIT_PASSWORD" \
+            bash infrastructure/scripts/bash/tests/release-drill.sh 2>&1 | tee drill.txt
           grep -q "DRILL RESULT: all checks passed" drill.txt
 
   windows-packaging:
