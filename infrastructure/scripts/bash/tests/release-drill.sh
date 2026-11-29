@@ -129,7 +129,7 @@ done
 chmod 0600 /etc/mfi/tls/*.key
 rm -f /etc/nginx/sites-enabled/default
 cp /opt/mfi/current/deploy/nginx/mfi.conf /etc/nginx/conf.d/mfi.conf
-if nginx -t 2>&1 | tail -3; then systemctl reload nginx; fi
+if nginx -t 2>&1 | tail -3; then systemctl reload-or-restart nginx || systemctl status nginx --no-pager | tail -15; fi
 nginx -t > /dev/null 2>&1 && ok "nginx configuration accepted" || bad "nginx configuration refused"
 S=(--resolve staff.example.co.ke:443:127.0.0.1 --resolve callbacks.example.co.ke:443:127.0.0.1 --resolve other.example.co.ke:443:127.0.0.1 -k -s)
 code() { curl "${S[@]}" -o /dev/null -w '%{http_code}' "$@" || true; }

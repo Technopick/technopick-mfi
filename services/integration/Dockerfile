@@ -1,7 +1,7 @@
 # Integration runtime image. Build the jar first: mvn -pl services/integration -am package
 FROM eclipse-temurin:25-jre
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 --home /app mfi
+# No extra packages: health checks use bash's /dev/tcp (ADR-0046), so the image needs no package archive.
+RUN useradd --system --uid 10001 --home /app mfi
 WORKDIR /app
 COPY target/integration-*-exec.jar app.jar
 USER 10001
