@@ -44,6 +44,8 @@ management:
       show-details: never
 
 mfi:
+  # production (default: every startup check applies), test-only or development (checks off). ADR-0046.
+  environment: ${MFI_ENVIRONMENT:production}
   jobs:
     # Background jobs (hold expiry). Disabled in tests that drive jobs directly.
     enabled: ${MFI_JOBS_ENABLED:true}

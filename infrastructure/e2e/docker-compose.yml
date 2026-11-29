@@ -98,6 +98,7 @@ services:
       postgres: { condition: service_healthy }
       keycloak: { condition: service_healthy }
     environment:
+      MFI_ENVIRONMENT: test-only  # TEST-ONLY stack: production startup checks off (ADR-0046)
       MFI_DB_URL: jdbc:postgresql://postgres:5432/mfi
       MFI_DB_APP_PASSWORD: dev-only-change-me
       MFI_DB_OWNER_PASSWORD: dev-only-change-me
@@ -117,6 +118,7 @@ services:
       rabbitmq: { condition: service_healthy }
       daraja-simulator: { condition: service_healthy }
     environment:
+      MFI_ENVIRONMENT: test-only  # TEST-ONLY stack: production startup checks off (ADR-0046)
       MFI_DB_URL: jdbc:postgresql://postgres:5432/mfi
       MFI_DB_RELAY_PASSWORD: dev-only-change-me
       MFI_RABBITMQ_HOST: rabbitmq

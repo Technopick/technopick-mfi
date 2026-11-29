@@ -24,6 +24,8 @@ server:
   shutdown: graceful
 
 mfi:
+  # production (default: every startup check applies), test-only or development (checks off). ADR-0046.
+  environment: ${MFI_ENVIRONMENT:production}
   core:
     base-url: ${MFI_CORE_BASE_URL:http://localhost:8080}
     # OAuth2 client-credentials client with role INTEGRATION in the platform IdP.

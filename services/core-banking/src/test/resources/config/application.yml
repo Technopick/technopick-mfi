@@ -1,0 +1,3 @@
+# Tests run TEST-ONLY: production startup checks (ADR-0046) are off unless a test switches them on.
+mfi:
+  environment: test-only
