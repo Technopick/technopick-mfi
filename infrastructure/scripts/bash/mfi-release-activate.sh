@@ -58,7 +58,7 @@ point_at() { # atomic switch of the current link
 wait_ready() { # <unit> <url>
   local unit="$1" url="$2" waited=0
   while (( waited < timeout )); do
-    if curl -fsS --max-time 5 "$url" 2> /dev/null | grep -q '"status":"UP"'; then
+    if grep -q '"status":"UP"' <<<"$(curl -fsS --max-time 5 "$url" 2> /dev/null || true)"; then
       log "  $unit ready after ${waited}s"; return 0
     fi
     if [[ "$(systemctl show -p ActiveState --value "$unit")" == "failed" ]]; then

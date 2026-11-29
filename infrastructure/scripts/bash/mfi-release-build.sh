@@ -49,7 +49,8 @@ cp "$REPO/infrastructure/monitoring/prometheus/mfi-alerts.yml" "$r/monitoring/"
 
 schema="$(ls "$REPO/services/core-banking/src/main/resources/db/migration" | sed -nE 's/^V([0-9]+)__.*/\1/p' | sort -n | tail -1)"
 commit="$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)"
-dirty="$(git -C "$REPO" status --porcelain 2>/dev/null | grep -qv '^??' && echo yes || echo no)"
+changes="$(git -C "$REPO" status --porcelain 2>/dev/null || true)"
+dirty="$(grep -qv '^??' <<<"$changes" && [[ -n "$changes" ]] && echo yes || echo no)"
 {
   echo "version=$version"
   echo "commit=$commit"

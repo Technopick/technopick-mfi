@@ -17,7 +17,8 @@ set -euo pipefail
 [[ $# -eq 2 ]] || { echo "usage: $0 <release-dir-or-archive> <java-home>" >&2; exit 2; }
 src="$1"
 java_home="$2"
-"$java_home/bin/java" -version 2>&1 | grep -qE 'version "25' || { echo "$java_home is not a Java 25 runtime" >&2; exit 1; }
+java_version="$("$java_home/bin/java" -version 2>&1 || true)"
+grep -qE 'version "25' <<<"$java_version" || { echo "$java_home is not a Java 25 runtime" >&2; exit 1; }
 
 work=""
 if [[ -f "$src" ]]; then

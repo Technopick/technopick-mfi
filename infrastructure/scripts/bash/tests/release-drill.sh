@@ -97,18 +97,21 @@ chmod 0640 /etc/mfi/*.env
 echo "== install and activate 1.0.0 (production mode)"
 bash "$B/mfi-release-install.sh" "$WORK/dist/mfi-1.0.0-ci.tar.gz"
 if bash "$B/mfi-release-activate.sh" 1.0.0-ci; then ok "1.0.0 active, both services ready in production mode"; else bad "1.0.0 did not start"; fi
-journalctl -u mfi-core-banking -o cat --no-pager | grep -q "Startup checks for environment 'production' passed" \
+journalctl -u mfi-core-banking -o cat --no-pager > "$WORK/core.log"; journalctl -u mfi-integration -o cat --no-pager > "$WORK/integration.log"
+grep -q "Startup checks for environment 'production' passed" "$WORK/core.log" \
   && ok "core banking ran its production startup checks" || bad "core banking production checks not logged"
-if journalctl -u mfi-integration -o cat --no-pager | grep -q "Startup checks for environment 'production' passed"; then
+if grep -q "Startup checks for environment 'production' passed" "$WORK/integration.log"; then
   ok "integration runtime ran its production startup checks"
 else
-  bad "integration production checks not logged"; journalctl -u mfi-integration -o cat --no-pager | head -60 | sed 's/^/    | /'
+  bad "integration production checks not logged"; head -60 "$WORK/integration.log" | sed 's/^/    | /'
 fi
 for u in mfi-core-banking mfi-integration; do
   pid="$(systemctl show -p MainPID --value $u.service)"
   [[ "$(ps -o user= -p "$pid")" == "mfi" ]] && ok "$u runs as user mfi" || bad "$u does not run as mfi"
 done
-ss -ltnp | grep -E ':(8080|8081) ' | grep -qv '127.0.0.1' && bad "a service listens beyond localhost" || ok "services listen on 127.0.0.1 only"
+listeners="$(ss -ltn | grep -E ':(8080|8081) ' || true)"
+if [[ -n "$listeners" ]] && ! grep -qv '127.0.0.1' <<<"$listeners"; then ok "services listen on 127.0.0.1 only"
+else bad "listeners: $listeners"; fi
 
 echo "== systemd hardening"
 for u in mfi-core-banking mfi-integration; do
@@ -130,14 +133,14 @@ if nginx -t 2>&1 | tail -3; then systemctl reload nginx; fi
 nginx -t > /dev/null 2>&1 && ok "nginx configuration accepted" || bad "nginx configuration refused"
 S=(--resolve staff.example.co.ke:443:127.0.0.1 --resolve callbacks.example.co.ke:443:127.0.0.1 --resolve other.example.co.ke:443:127.0.0.1 -k -s)
 code() { curl "${S[@]}" -o /dev/null -w '%{http_code}' "$@" || true; }
-[[ "$(code https://staff.example.co.ke/)" == 200 ]] && curl "${S[@]}" https://staff.example.co.ke/ | grep -q '<div id="root">' \
+[[ "$(code https://staff.example.co.ke/)" == 200 ]] && grep -q '<div id="root">' <<<"$(curl "${S[@]}" https://staff.example.co.ke/)" \
   && ok "staff app served over TLS" || bad "staff app not served"
 headers="$(curl "${S[@]}" -D - -o /dev/null https://staff.example.co.ke/)"
 for h in "strict-transport-security: max-age=31536000" "content-security-policy: default-src 'self'" "x-frame-options: DENY" \
          "x-content-type-options: nosniff"; do
   grep -qi "^$h" <<<"$headers" && ok "header $h" || bad "missing header $h"
 done
-curl "${S[@]}" https://staff.example.co.ke/config.json | grep -q oidcAuthority && ok "per-server config.json served" || bad "config.json"
+grep -q oidcAuthority <<<"$(curl "${S[@]}" https://staff.example.co.ke/config.json)" && ok "per-server config.json served" || bad "config.json"
 [[ "$(code https://staff.example.co.ke/api/v1/lending/guarantor-calls)" == 401 ]] && ok "API reached through nginx (401 without a token)" \
   || bad "API through nginx"
 [[ "$(code https://staff.example.co.ke/actuator/prometheus)" == 404 ]] && ok "metrics not published through nginx" || bad "metrics exposed"
@@ -164,12 +167,12 @@ echo "== archives that fail checks are refused"
 cp "$WORK/dist/mfi-1.0.1-ci.tar.gz" "$WORK/dist/copy.tar.gz"; cp "$WORK/dist/mfi-1.0.1-ci.tar.gz.sha256" "$WORK/dist/copy.tar.gz.sha256"
 sed -i 's/mfi-1.0.1-ci.tar.gz/copy.tar.gz/' "$WORK/dist/copy.tar.gz.sha256"
 printf 'X' | dd of="$WORK/dist/copy.tar.gz" bs=1 seek=2000 conv=notrunc status=none
-bash "$B/mfi-release-install.sh" "$WORK/dist/copy.tar.gz" 2>&1 | grep -q "does not match its .sha256" && ok "damaged archive refused" || bad "damaged archive"
-bash "$B/mfi-release-install.sh" "$WORK/dist/mfi-1.0.3-ci.tar.gz" 2>&1 | grep -q "do not match its SHA256SUMS" && ok "changed file refused" || bad "tampered release"
-bash "$B/mfi-release-install.sh" "$WORK/dist/mfi-1.0.1-ci.tar.gz" 2>&1 | grep -q "already installed" && ok "reinstall over a release refused" || bad "reinstall"
+out="$(bash "$B/mfi-release-install.sh" "$WORK/dist/copy.tar.gz" 2>&1 || true)"; grep -q "does not match its .sha256" <<<"$out" && ok "damaged archive refused" || bad "damaged archive"
+out="$(bash "$B/mfi-release-install.sh" "$WORK/dist/mfi-1.0.3-ci.tar.gz" 2>&1 || true)"; grep -q "do not match its SHA256SUMS" <<<"$out" && ok "changed file refused" || bad "tampered release"
+out="$(bash "$B/mfi-release-install.sh" "$WORK/dist/mfi-1.0.1-ci.tar.gz" 2>&1 || true)"; grep -q "already installed" <<<"$out" && ok "reinstall over a release refused" || bad "reinstall"
 cp /opt/mfi/releases/1.0.0-ci/staff-web/index.html "$WORK/index.html"
 echo "tamper" >> /opt/mfi/releases/1.0.0-ci/staff-web/index.html
-bash "$B/mfi-release-activate.sh" 1.0.0-ci 2>&1 | grep -q "changed since install" && ok "activation refuses a release changed on disk" || bad "changed release activated"
+out="$(bash "$B/mfi-release-activate.sh" 1.0.0-ci 2>&1 || true)"; grep -q "changed since install" <<<"$out" && ok "activation refuses a release changed on disk" || bad "changed release activated"
 cp "$WORK/index.html" /opt/mfi/releases/1.0.0-ci/staff-web/index.html
 
 echo "== rollback by hand"
