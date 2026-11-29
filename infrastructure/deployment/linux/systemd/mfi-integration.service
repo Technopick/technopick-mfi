@@ -1,0 +1,52 @@
+# Technopick MFI - Integration runtime (M-Pesa, USSD, SMS, outbox relay) (ADR-0046).
+# Installed by mfi-host-setup.sh; runs the jar of the active release (/opt/mfi/current).
+# Settings and secrets: /etc/mfi/integration.env (root:mfi 0640), written from the secret store.
+[Unit]
+Description=Technopick MFI Integration runtime (M-Pesa, USSD, SMS, outbox relay)
+Wants=network-online.target
+After=network-online.target mfi-core-banking.service rabbitmq-server.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=mfi
+Group=mfi
+EnvironmentFile=/etc/mfi/integration.env
+WorkingDirectory=/opt/mfi/current
+# JAVA_OPTS (heap etc.) comes from the environment file; unbraced so it splits into arguments.
+ExecStart=/opt/mfi/jre/bin/java $JAVA_OPTS -Dfile.encoding=UTF-8 -Duser.timezone=UTC -jar /opt/mfi/current/integration.jar
+# Spring Boot finishes requests in flight on SIGTERM; 143 is a clean stop.
+SuccessExitStatus=143
+TimeoutStopSec=70
+Restart=on-failure
+RestartSec=10
+LimitNOFILE=65536
+
+# Hardening: the service reads its release and talks on the network, nothing else.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

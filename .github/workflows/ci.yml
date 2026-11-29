@@ -185,6 +185,57 @@ jobs:
           docker run --rm -v "$PWD/infrastructure/monitoring/prometheus:/rules:ro" -w /rules --entrypoint promtool \
             prom/prometheus:v3.5.0 test rules mfi-alerts.test.yml
 
+  release-drill:
+    name: release install, upgrade and rollback on systemd (TEST-ONLY)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: mfi_owner
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U mfi_owner" --health-interval 5s --health-retries 20
+      rabbitmq:
+        image: rabbitmq:4
+        env:
+          RABBITMQ_DEFAULT_USER: mfi
+          RABBITMQ_DEFAULT_PASS: Rb${{ github.run_id }}q7Lw
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity" --health-interval 5s --health-retries 30
+    env:
+      PGHOST: localhost
+      PGUSER: mfi_owner
+      PGPASSWORD: ci-only
+      RABBIT_USER: mfi
+      RABBIT_PASSWORD: Rb${{ github.run_id }}q7Lw
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/staff-web/package-lock.json
+      - name: Build the service jars and the staff app
+        run: |
+          mvn -B -ntp -pl services/core-banking,services/integration -am package -DskipTests
+          (cd apps/staff-web && npm ci --no-audit --no-fund && npm run build)
+      - name: nginx
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq nginx > /dev/null && nginx -v
+      - name: Drill (production mode, real systemd units, nginx with TLS)
+        run: |
+          sudo -E env "PATH=$PATH" bash infrastructure/scripts/bash/tests/release-drill.sh 2>&1 | tee drill.txt
+          grep -q "DRILL RESULT: all checks passed" drill.txt
+
   windows-packaging:
     name: Windows service packaging smoke test
     runs-on: windows-latest

@@ -91,13 +91,14 @@ class ProductionStartupIntegrationTest {
         assertThatThrownBy(() -> start(production("mfi_app", strong)))
             .satisfies(e -> assertThat(messages(e)).contains("refuses to start", "TEST-ONLY tenants are present", "TEST-PERF"));
 
-        // A TEST-ONLY password and no issuer: every reason listed together.
+        // A TEST-ONLY password and a plain-http issuer: every reason listed together. (With no issuer at all
+        // the service cannot even build its token decoder and stops before these checks.)
         owner().execute("ALTER ROLE mfi_app PASSWORD 'it-only-not-a-secret'");
         Map<String, Object> weak = production("mfi_app", "it-only-not-a-secret");
-        weak.put("spring.security.oauth2.resourceserver.jwt.issuer-uri", "");
+        weak.put("spring.security.oauth2.resourceserver.jwt.issuer-uri", "http://keycloak.example.invalid/realms/technopick");
         weak.put("mfi.jobs.enabled", "false");
         assertThatThrownBy(() -> start(weak)).satisfies(e -> assertThat(messages(e))
-            .contains("TEST-ONLY or example value", "no identity provider issuer", "background jobs are switched off", "TEST-PERF"));
+            .contains("TEST-ONLY or example value", "issuer must be https", "background jobs are switched off", "TEST-PERF"));
 
         // Connecting as the schema owner (a superuser here) stops it.
         assertThatThrownBy(() -> start(production(PG.getUsername(), PG.getPassword()))).satisfies(e -> assertThat(messages(e))
