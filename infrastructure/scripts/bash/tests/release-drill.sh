@@ -122,36 +122,43 @@ for u in mfi-core-banking mfi-integration; do
 done
 
 echo "== nginx with TLS in front (self-signed TEST-ONLY certificates)"
+HTTP_PORT=18080; HTTPS_PORT=18443
 for n in staff callbacks; do
   openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$n.example.co.ke" \
     -addext "subjectAltName=DNS:$n.example.co.ke" -keyout /etc/mfi/tls/$n.key -out /etc/mfi/tls/$n.crt 2> /dev/null
 done
 chmod 0600 /etc/mfi/tls/*.key
 rm -f /etc/nginx/sites-enabled/default
-cp /opt/mfi/current/deploy/nginx/mfi.conf /etc/nginx/conf.d/mfi.conf
+# The CI machine may already use 80 or 443; the drill runs the shipped configuration with only the
+# port numbers changed (TEST copy), so every other line is exactly what a server gets.
+echo "   listening on 80/443 before nginx: $(ss -ltnpH '( sport = :443 or sport = :80 )' 2>/dev/null | awk '{print $4, $6}' | tr '\n' ';')"
+sed -E 's/listen (\[::\]:)?80 /listen \1'"$HTTP_PORT"' /; s/listen (\[::\]:)?443 /listen \1'"$HTTPS_PORT"' /' \
+  /opt/mfi/current/deploy/nginx/mfi.conf > /etc/nginx/conf.d/mfi.conf
+[[ "$(grep -cE 'listen +(\[::\]:)?(80|443)[ ;]' /etc/nginx/conf.d/mfi.conf || true)" == 0 ]] || bad "port rewrite missed a listen line"
 if nginx -t 2>&1 | tail -3; then systemctl reload-or-restart nginx || systemctl status nginx --no-pager | tail -15; fi
 nginx -t > /dev/null 2>&1 && ok "nginx configuration accepted" || bad "nginx configuration refused"
-S=(--resolve staff.example.co.ke:443:127.0.0.1 --resolve callbacks.example.co.ke:443:127.0.0.1 --resolve other.example.co.ke:443:127.0.0.1 -k -s)
+S=(--resolve staff.example.co.ke:$HTTPS_PORT:127.0.0.1 --resolve callbacks.example.co.ke:$HTTPS_PORT:127.0.0.1
+   --resolve other.example.co.ke:$HTTPS_PORT:127.0.0.1 -k -s)
 code() { curl "${S[@]}" -o /dev/null -w '%{http_code}' "$@" || true; }
-[[ "$(code https://staff.example.co.ke/)" == 200 ]] && grep -q '<div id="root">' <<<"$(curl "${S[@]}" https://staff.example.co.ke/)" \
+[[ "$(code https://staff.example.co.ke:$HTTPS_PORT/)" == 200 ]] && grep -q '<div id="root">' <<<"$(curl "${S[@]}" https://staff.example.co.ke:$HTTPS_PORT/)" \
   && ok "staff app served over TLS" || bad "staff app not served"
-headers="$(curl "${S[@]}" -D - -o /dev/null https://staff.example.co.ke/)"
+headers="$(curl "${S[@]}" -D - -o /dev/null https://staff.example.co.ke:$HTTPS_PORT/)"
 for h in "strict-transport-security: max-age=31536000" "content-security-policy: default-src 'self'" "x-frame-options: DENY" \
          "x-content-type-options: nosniff"; do
   grep -qi "^$h" <<<"$headers" && ok "header $h" || bad "missing header $h"
 done
-grep -q oidcAuthority <<<"$(curl "${S[@]}" https://staff.example.co.ke/config.json)" && ok "per-server config.json served" || bad "config.json"
-[[ "$(code https://staff.example.co.ke/api/v1/lending/guarantor-calls)" == 401 ]] && ok "API reached through nginx (401 without a token)" \
+grep -q oidcAuthority <<<"$(curl "${S[@]}" https://staff.example.co.ke:$HTTPS_PORT/config.json)" && ok "per-server config.json served" || bad "config.json"
+[[ "$(code https://staff.example.co.ke:$HTTPS_PORT/api/v1/lending/guarantor-calls)" == 401 ]] && ok "API reached through nginx (401 without a token)" \
   || bad "API through nginx"
-[[ "$(code https://staff.example.co.ke/actuator/prometheus)" == 404 ]] && ok "metrics not published through nginx" || bad "metrics exposed"
-[[ "$(curl -s -o /dev/null -w '%{http_code}' --resolve staff.example.co.ke:80:127.0.0.1 http://staff.example.co.ke/)" == 301 ]] \
+[[ "$(code https://staff.example.co.ke:$HTTPS_PORT/actuator/prometheus)" == 404 ]] && ok "metrics not published through nginx" || bad "metrics exposed"
+[[ "$(curl -s -o /dev/null -w '%{http_code}' --resolve staff.example.co.ke:$HTTP_PORT:127.0.0.1 http://staff.example.co.ke:$HTTP_PORT/)" == 301 ]] \
   && ok "plain http redirects to https" || bad "http not redirected"
-[[ "$(code https://callbacks.example.co.ke/api/v1/lending/guarantor-calls)" == 404 ]] && ok "callback host does not expose the API" \
+[[ "$(code https://callbacks.example.co.ke:$HTTPS_PORT/api/v1/lending/guarantor-calls)" == 404 ]] && ok "callback host does not expose the API" \
   || bad "API on callback host"
-[[ "$(code https://callbacks.example.co.ke/ussd/abc)" == 403 ]] && ok "callback host refuses GET" || bad "GET on callback path"
-c="$(code -X POST -d 'x=1' https://callbacks.example.co.ke/ussd/not-a-configured-token)"
+[[ "$(code https://callbacks.example.co.ke:$HTTPS_PORT/ussd/abc)" == 403 ]] && ok "callback host refuses GET" || bad "GET on callback path"
+c="$(code -X POST -d 'x=1' https://callbacks.example.co.ke:$HTTPS_PORT/ussd/not-a-configured-token)"
 [[ "$c" =~ ^(400|401|403|404)$ ]] && ok "callback POST reaches the runtime and is refused there ($c)" || bad "callback POST gave $c"
-if curl "${S[@]}" -o /dev/null https://other.example.co.ke/; then bad "unknown host answered"; else ok "unknown host name dropped"; fi
+if curl "${S[@]}" -o /dev/null https://other.example.co.ke:$HTTPS_PORT/; then bad "unknown host answered"; else ok "unknown host name dropped"; fi
 
 echo "== upgrade to 1.0.1"
 bash "$B/mfi-release-install.sh" "$WORK/dist/mfi-1.0.1-ci.tar.gz"
@@ -161,7 +168,7 @@ echo "== a broken release is rolled back automatically"
 bash "$B/mfi-release-install.sh" "$WORK/dist/mfi-1.0.2-ci.tar.gz"
 set +e; MFI_READY_TIMEOUT=60 bash "$B/mfi-release-activate.sh" 1.0.2-ci; rc=$?; set -e
 [[ $rc -eq 1 && "$(current)" == 1.0.1-ci ]] && ok "1.0.2 failed, 1.0.1 active again (exit $rc)" || bad "automatic rollback (exit $rc, current $(current))"
-[[ "$(code https://staff.example.co.ke/api/v1/lending/guarantor-calls)" == 401 ]] && ok "service answering after the rollback" || bad "down after rollback"
+[[ "$(code https://staff.example.co.ke:$HTTPS_PORT/api/v1/lending/guarantor-calls)" == 401 ]] && ok "service answering after the rollback" || bad "down after rollback"
 
 echo "== archives that fail checks are refused"
 cp "$WORK/dist/mfi-1.0.1-ci.tar.gz" "$WORK/dist/copy.tar.gz"; cp "$WORK/dist/mfi-1.0.1-ci.tar.gz.sha256" "$WORK/dist/copy.tar.gz.sha256"
