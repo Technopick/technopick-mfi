@@ -221,8 +221,11 @@ function Wait-MfiReady([string] $MfiHome, [string] $ServiceId, [int] $Timeout) {
     $waited = 0
     while ($waited -lt $Timeout) {
         try {
-            $r = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 5
-            if ($r.Content -match '"status"\s*:\s*"UP"') { Write-MfiLog "  $ServiceId ready after ${waited}s"; return $true }
+            # plain JSON: Windows PowerShell 5.1 returns the actuator's own media type as bytes
+            $r = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 5 -Headers @{ Accept = 'application/json' }
+            $body = $r.Content
+            if ($body -is [byte[]]) { $body = [System.Text.Encoding]::UTF8.GetString($body) }
+            if ($r.StatusCode -eq 200 -and $body -match '"status"\s*:\s*"UP"') { Write-MfiLog "  $ServiceId ready after ${waited}s"; return $true }
         } catch { }
         Start-Sleep -Seconds 3
         $waited += 3
