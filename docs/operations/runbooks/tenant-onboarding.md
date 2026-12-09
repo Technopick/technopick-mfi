@@ -41,8 +41,8 @@ Running it again for the same code is refused: onboarding never changes an exist
    settings and account mapping, SMS, end-of-day schedule, B2C float thresholds).
 3. Integration runtime: add the paybill and B2C short codes with their callback tokens and Safaricom's
    source ranges to `/etc/mfi/integration.yml` (secrets from the secret store), then restart it.
-4. Members, savings and share balances from the old system: `balance-migration.md` (before any posting).
-   Running loans: not yet.
+4. Members, savings, share balances and running loans from the old system: `balance-migration.md`
+   (before any posting).
 
 ## If something is wrong after applying
 Nothing has been posted yet, but the tenant exists and cannot be onboarded again. Settings that live in
@@ -52,5 +52,5 @@ platform team, reviewed and approved like the file itself (for a badly wrong fil
 and onboarding a corrected file under a new code). Nobody edits the tables by hand outside that process.
 
 ## Not covered yet
-Migrating running loans from the institution's previous system, adding a branch or till to an existing tenant (today: platform team), and
+Adding a branch or till to an existing tenant (today: platform team), and
 creating identity provider logins automatically.

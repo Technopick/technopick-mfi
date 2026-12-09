@@ -84,11 +84,13 @@ public class LoanEndOfDayStep {
         record Loan(String status, String branch, BigDecimal principal, LoanProductVersion product, LocalDate disbursedOn,
                     PenaltyRule penalty, BigDecimal tolerance) { }
         Loan loan = jdbc.sql("""
-                SELECT l.status, l.branch_code, l.principal, p.currency, e.business_date AS disbursed_on, v.*
+                SELECT l.status, l.branch_code, l.principal, p.currency, COALESCE(mm.disbursed_on, e.business_date) AS disbursed_on, v.*
                   FROM lending.loan l
                   JOIN lending.loan_product_version v ON v.tenant_id = l.tenant_id AND v.version_id = l.product_version_id
                   JOIN lending.loan_product p ON p.tenant_id = v.tenant_id AND p.product_code = v.product_code
                   JOIN ledger.journal_entry e ON e.tenant_id = l.tenant_id AND e.entry_id = l.disbursement_entry_id
+                  -- a migrated loan was disbursed before its opening entry (ADR-0049)
+                  LEFT JOIN migration.loan_map mm ON mm.tenant_id = l.tenant_id AND mm.loan_id = l.loan_id
                  WHERE l.loan_id = :loan
                    FOR UPDATE OF l
                 """)
