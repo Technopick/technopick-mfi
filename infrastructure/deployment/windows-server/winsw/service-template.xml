@@ -13,7 +13,8 @@
 
   <executable>@@MFI_HOME@@\jre\bin\java.exe</executable>
   <arguments>@@JAVA_OPTS@@ -Djava.io.tmpdir="@@TMP_DIR@@" -Dfile.encoding=UTF-8 -Duser.timezone=UTC -jar "@@MFI_HOME@@\current\@@JAR@@"</arguments>
-  <workingdirectory>@@MFI_HOME@@\current</workingdirectory>
+  <!-- its own folder: the service may read files through current but not open the junction itself -->
+  <workingdirectory>@@TMP_DIR@@</workingdirectory>
 
   <startmode>Automatic</startmode>
   <delayedAutoStart>true</delayedAutoStart>

@@ -131,14 +131,15 @@ foreach ($n in @('staff', 'callbacks')) {
     $thumbs[$n] = (New-SelfSignedCertificate -DnsName "$n.example.co.ke" -CertStoreLocation 'Cert:\LocalMachine\My' -NotAfter (Get-Date).AddDays(2)).Thumbprint
 }
 $r = Invoke-Step 'Set-MfiIisSites.ps1' @('-StaffHostName', 'staff.example.co.ke', '-CallbackHostName', 'callbacks.example.co.ke',
-        '-StaffCertThumbprint', $thumbs['staff'], '-CallbackCertThumbprint', $thumbs['callbacks'],
+        '-IdentityProviderOrigin', 'https://idp.example.invalid', '-StaffCertThumbprint', $thumbs['staff'], '-CallbackCertThumbprint', $thumbs['callbacks'],
         '-HttpsPort', "$HttpsPort", '-HttpPort', "$HttpPort", '-UrlRewriteMsi', $env:URL_REWRITE_MSI, '-ArrMsi', $env:ARR_MSI)
 Check ($r.Code -eq 0) 'IIS sites set up (URL Rewrite and ARR installers checked for Microsoft signatures)'
 $staff = "https://staff.example.co.ke:$HttpsPort"
 $cb = "https://callbacks.example.co.ke:$HttpsPort"
 Check ((Code @("$staff/")) -eq '200' -and (Body "$staff/") -match '<div id="root">') 'staff app served over TLS'
 $headers = (Invoke-MfiNative $curl ($resolve + @('-D', '-', '-o', 'NUL', "$staff/"))).Output
-foreach ($h in @("strict-transport-security: max-age=31536000", "content-security-policy: default-src 'self'", 'x-frame-options: DENY', 'x-content-type-options: nosniff')) {
+foreach ($h in @("strict-transport-security: max-age=31536000", "content-security-policy: default-src 'self'; connect-src 'self' https://idp.example.invalid;",
+                 'x-frame-options: DENY', 'x-content-type-options: nosniff')) {
     Check ($headers -match ('(?im)^' + [regex]::Escape($h))) "header $h"
 }
 Check ($headers -notmatch '(?im)^(server|x-powered-by):') 'no Server or X-Powered-By header'
@@ -186,6 +187,12 @@ Check ($r.Output -match 'changed since install') 'activation refuses a release c
 Write-Host '== rollback by hand'
 $r = Invoke-Step 'Undo-MfiRelease.ps1'
 Check ($r.Code -eq 0 -and (Current) -eq '1.0.0-ci') 'rolled back by hand to 1.0.0'
+
+Write-Host '== a changed setting applied without a release'
+(Get-Content "$mfiHome\config\core-banking.env") -replace '^MFI_DB_POOL_SIZE=.*$', '' | Set-Content "$mfiHome\config\core-banking.env" -Encoding ASCII
+Add-Content "$mfiHome\config\core-banking.env" 'MFI_DB_POOL_SIZE=7' -Encoding ASCII
+$r = Invoke-Step 'Restart-MfiServices.ps1'
+Check ($r.Code -eq 0 -and (Get-Content -Raw "$mfiHome\services\mfi-core-banking\mfi-core-banking.xml") -match 'name="MFI_DB_POOL_SIZE" value="7"') 'settings re-applied and both services ready again'
 Get-Content "$mfiHome\release-history.log" | ForEach-Object { Write-Host "   $_" }
 
 Stop-Service mfi-integration, mfi-core-banking -ErrorAction SilentlyContinue

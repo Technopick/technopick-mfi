@@ -12,24 +12,29 @@
     dynamic IP restrictions usable by a site
   - app pools mfi-staff and mfi-callbacks (no managed code, own identities) and their read rights
   - site mfi-staff: https on the staff name (SNI, certificate from LocalMachine\My), http that only
-    redirects, root current\staff-web (its web.config comes with the release), /_settings = config-public
+    redirects, root current\staff-web (its web.config comes with the release), /_settings = config-public,
+    and the Content-Security-Policy naming this server's identity provider
   - site mfi-callbacks: https on the callback name, root www\callbacks with the release's callbacks web.config
   - stops the Default Web Site (unless -KeepDefaultWebSite), so names other than ours get no answer
   Safe to run again: the two sites are rebuilt from scratch each time.
 
+.PARAMETER IdentityProviderOrigin
+  Origin of the identity provider the staff app signs in with (for example https://idp.kilimo.co.ke);
+  the only other origin the staff app may talk to or frame.
 .PARAMETER StaffCertThumbprint
   Thumbprint of the staff name's certificate in Cert:\LocalMachine\My (imported with its private key,
   not exportable). The same for CallbackCertThumbprint.
 
 .EXAMPLE
   .\Set-MfiIisSites.ps1 -StaffHostName staff.kilimo.co.ke -CallbackHostName callbacks.kilimo.co.ke `
-     -StaffCertThumbprint 1A2B... -CallbackCertThumbprint 3C4D... `
+     -IdentityProviderOrigin https://idp.kilimo.co.ke -StaffCertThumbprint 1A2B... -CallbackCertThumbprint 3C4D... `
      -UrlRewriteMsi D:\drop\rewrite_amd64_en-US.msi -ArrMsi D:\drop\requestRouter_amd64.msi
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [ValidatePattern('^[a-z0-9.-]+$')] [string] $StaffHostName,
     [Parameter(Mandatory)] [ValidatePattern('^[a-z0-9.-]+$')] [string] $CallbackHostName,
+    [Parameter(Mandatory)] [ValidatePattern('^https://[a-z0-9.-]+(:[0-9]{1,5})?$')] [string] $IdentityProviderOrigin,
     [Parameter(Mandatory)] [ValidatePattern('^[A-Fa-f0-9]{40}$')] [string] $StaffCertThumbprint,
     [Parameter(Mandatory)] [ValidatePattern('^[A-Fa-f0-9]{40}$')] [string] $CallbackCertThumbprint,
     [int] $HttpsPort = 443,
@@ -119,6 +124,13 @@ function New-MfiSite([string] $Name, [string] $Root, [string] $HostName, [string
 }
 New-MfiSite 'mfi-staff' (Join-Path $mfiHome 'current\staff-web') $StaffHostName $StaffCertThumbprint
 New-WebVirtualDirectory -Site 'mfi-staff' -Name '_settings' -PhysicalPath (Join-Path $mfiHome 'config-public') | Out-Null
+# the staff app talks only to itself and this server's identity provider
+$csp = "default-src 'self'; connect-src 'self' $IdentityProviderOrigin; frame-src $IdentityProviderOrigin; img-src 'self' data:; " +
+       "style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+Remove-WebConfigurationProperty -PSPath $apphost -Location 'mfi-staff' -Filter 'system.webServer/httpProtocol/customHeaders' -Name '.' `
+    -AtElement @{ name = 'Content-Security-Policy' } -ErrorAction SilentlyContinue
+Add-WebConfigurationProperty -PSPath $apphost -Location 'mfi-staff' -Filter 'system.webServer/httpProtocol/customHeaders' -Name '.' `
+    -Value @{ name = 'Content-Security-Policy'; value = $csp }
 New-MfiSite 'mfi-callbacks' $callbackRoot $CallbackHostName $CallbackCertThumbprint
 
 if (-not $KeepDefaultWebSite -and (Get-Website -Name 'Default Web Site')) {
