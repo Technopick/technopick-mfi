@@ -322,3 +322,74 @@ jobs:
         run: |
           Get-ChildItem C:\Technopick\MFI\logs -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
             "===== $($_.FullName)"; Get-Content $_.FullName -Tail 40 }
+
+  windows-backup-drill:
+    name: backup, restore and nightly task on Windows Server 2025 (TEST-ONLY)
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env:
+      PGUSER: postgres
+      PGPASSWORD: root
+      PGHOST: localhost
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - name: PostgreSQL 17 (preinstalled)
+        shell: pwsh
+        run: |
+          $pg = Get-Service -Name 'postgresql*' | Select-Object -First 1
+          Set-Service -Name $pg.Name -StartupType Automatic
+          Start-Service -Name $pg.Name
+          & "$env:PGBIN\pg_isready.exe" -h localhost
+          & "$env:PGBIN\psql.exe" -d template1 -c "CREATE EXTENSION IF NOT EXISTS btree_gist"
+      - name: Drill (back up, restore into a new database, prove damage is caught, nightly task as SYSTEM)
+        shell: powershell
+        run: |
+          $env:MFI_GPG_EXE = 'C:\Program Files\Git\usr\bin\gpg.exe'
+          $env:MFI_DRILL_EXPORT = "$env:GITHUB_WORKSPACE\windows-backup"
+          & .\infrastructure\scripts\powershell\tests\Test-MfiBackupDrill.ps1 *>&1 | Tee-Object -FilePath drill.txt
+          if (-not (Select-String -Path drill.txt -Pattern 'DRILL RESULT: all checks passed' -Quiet)) { exit 1 }
+      - name: Keep the TEST-ONLY backup for the Linux restore
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-backup-TEST-ONLY
+          path: windows-backup/
+          retention-days: 1
+
+  windows-backup-restores-on-linux:
+    name: a Windows backup restores on Linux (TEST-ONLY)
+    needs: windows-backup-drill
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: mfi_owner
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U mfi_owner" --health-interval 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: mfi_owner
+      PGPASSWORD: ci-only
+    steps:
+      - uses: actions/checkout@v5
+      - name: PostgreSQL 17 client tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-backup-TEST-ONLY
+          path: windows-backup
+      - name: Restore with mfi-restore-verify.sh
+        run: |
+          psql -d template1 -c "CREATE EXTENSION IF NOT EXISTS btree_gist"
+          cat windows-backup/manifest.txt
+          bash infrastructure/scripts/bash/mfi-restore-verify.sh windows-backup mfi_from_windows | tee restore.txt
+          grep -q "RESULT: restore verified" restore.txt

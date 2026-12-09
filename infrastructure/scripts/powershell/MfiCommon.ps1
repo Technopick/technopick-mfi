@@ -97,16 +97,23 @@ function Set-MfiConfigAcl([string] $MfiHome) {
     }
 }
 
-# Runs a program and returns its exit code and combined output, without PowerShell 5.1 turning
-# anything written to standard error into an error.
+# Runs a program and returns its exit code, its standard output (StdOut), its standard error (StdErr) and
+# both together (Output), without PowerShell 5.1 turning anything written to standard error into an error.
 function Invoke-MfiNative([string] $FilePath, [string[]] $Arguments) {
     $old = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
+    $all = New-Object System.Collections.Generic.List[string]
+    $std = New-Object System.Collections.Generic.List[string]
+    $err = New-Object System.Collections.Generic.List[string]
     try {
-        $out = & $FilePath @Arguments 2>&1 | ForEach-Object { "$_" }
+        & $FilePath @Arguments 2>&1 | ForEach-Object {
+            $text = "$_"
+            $all.Add($text)
+            if ($_ -is [System.Management.Automation.ErrorRecord]) { $err.Add($text) } else { $std.Add($text) }
+        }
         $code = $LASTEXITCODE
     } finally { $ErrorActionPreference = $old }
-    return [pscustomobject]@{ Code = $code; Output = ($out -join "`n") }
+    return [pscustomobject]@{ Code = $code; Output = ($all -join "`n"); StdOut = ($std -join "`n"); StdErr = ($err -join "`n") }
 }
 
 function Read-MfiManifest([string] $ReleaseDir) {

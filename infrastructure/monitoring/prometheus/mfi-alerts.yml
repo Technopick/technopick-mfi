@@ -5,7 +5,8 @@
 #
 # Labels: severity=critical pages on-call at any hour; severity=warning goes to the operations queue.
 # Scrape job names assumed: mfi-core (core banking /actuator/prometheus, bearer token of the
-# MONITORING service account) and node (node_exporter with the textfile collector, for backups).
+# MONITORING service account), node (node_exporter with the textfile collector, for backups on Linux)
+# and windows (windows_exporter with the service, logical_disk and textfile collectors, ADR-0051).
 # =============================================================================
 groups:
   - name: mfi-availability
@@ -135,3 +136,42 @@ groups:
         annotations:
           summary: "No backup has ever reported success to monitoring"
           runbook: docs/operations/runbooks/backup-and-restore.md
+
+  # Windows Server (ADR-0051): windows_exporter on the server, scraped as job "windows". Service names are
+  # lower-case in its labels. Backups report through its textfile collector (MfiBackupMissing above).
+  - name: mfi-windows-host
+    rules:
+      - alert: MfiWindowsHostUnreachable
+        expr: up{job="windows"} == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Windows server {{ $labels.instance }} is not answering monitoring"
+          runbook: docs/operations/runbooks/windows-server.md#monitoring
+      - alert: MfiWindowsServiceNotRunning
+        expr: |
+          windows_service_state{job="windows", state="running",
+            name=~"mfi-core-banking|mfi-integration|postgresql.*|rabbitmq|w3svc"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Service {{ $labels.name }} is not running on {{ $labels.instance }}"
+          runbook: docs/operations/runbooks/windows-server.md#monitoring
+      - alert: MfiWindowsDiskLow
+        expr: |
+          windows_logical_disk_free_bytes{job="windows", volume=~"[A-Z]:"}
+            / windows_logical_disk_size_bytes{job="windows", volume=~"[A-Z]:"} < 0.15
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "Drive {{ $labels.volume }} on {{ $labels.instance }} has less than 15% free"
+          runbook: docs/operations/runbooks/windows-server.md#monitoring
+      - alert: MfiWindowsDiskFull
+        expr: |
+          windows_logical_disk_free_bytes{job="windows", volume=~"[A-Z]:"}
+            / windows_logical_disk_size_bytes{job="windows", volume=~"[A-Z]:"} < 0.05
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Drive {{ $labels.volume }} on {{ $labels.instance }} has less than 5% free: the database or backups will stop"
+          runbook: docs/operations/runbooks/windows-server.md#monitoring

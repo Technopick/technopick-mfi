@@ -122,3 +122,79 @@ tests:
             exp_annotations:
               summary: "No successful backup of mfi for over 26 hours"
               runbook: docs/operations/runbooks/backup-and-restore.md
+
+  # Windows Server: a stopped platform service is critical after 2 minutes; other services are ignored.
+  - interval: 1m
+    input_series:
+      - series: 'windows_service_state{job="windows",instance="win-1",name="mfi-integration",state="running"}'
+        values: '1x5 0x5'
+      - series: 'windows_service_state{job="windows",instance="win-1",name="mfi-core-banking",state="running"}'
+        values: '1x10'
+      - series: 'windows_service_state{job="windows",instance="win-1",name="spooler",state="running"}'
+        values: '0x10'
+      - series: 'up{job="windows",instance="win-1"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: MfiWindowsServiceNotRunning
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: MfiWindowsServiceNotRunning
+        exp_alerts:
+          - exp_labels: {severity: critical, job: windows, instance: win-1, name: mfi-integration, state: running}
+            exp_annotations:
+              summary: "Service mfi-integration is not running on win-1"
+              runbook: docs/operations/runbooks/windows-server.md#monitoring
+      - eval_time: 9m
+        alertname: MfiWindowsHostUnreachable
+        exp_alerts: []
+
+  # Windows Server: drive C: falls to 10% (warning after 15 minutes), then 4% (critical after 5).
+  - interval: 1m
+    input_series:
+      - series: 'windows_logical_disk_free_bytes{job="windows",instance="win-1",volume="C:"}'
+        values: '50x10 10x20 4x10'
+      - series: 'windows_logical_disk_size_bytes{job="windows",instance="win-1",volume="C:"}'
+        values: '100x40'
+      - series: 'windows_logical_disk_free_bytes{job="windows",instance="win-1",volume="HarddiskVolume1"}'
+        values: '1x40'
+      - series: 'windows_logical_disk_size_bytes{job="windows",instance="win-1",volume="HarddiskVolume1"}'
+        values: '100x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MfiWindowsDiskLow
+        exp_alerts: []
+      - eval_time: 27m
+        alertname: MfiWindowsDiskLow
+        exp_alerts:
+          - exp_labels: {severity: warning, job: windows, instance: win-1, volume: "C:"}
+            exp_annotations:
+              summary: "Drive C: on win-1 has less than 15% free"
+              runbook: docs/operations/runbooks/windows-server.md#monitoring
+      - eval_time: 33m
+        alertname: MfiWindowsDiskFull
+        exp_alerts: []
+      - eval_time: 37m
+        alertname: MfiWindowsDiskFull
+        exp_alerts:
+          - exp_labels: {severity: critical, job: windows, instance: win-1, volume: "C:"}
+            exp_annotations:
+              summary: "Drive C: on win-1 has less than 5% free: the database or backups will stop"
+              runbook: docs/operations/runbooks/windows-server.md#monitoring
+
+  # Windows Server: the exporter stops answering.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="windows",instance="win-1"}'
+        values: '1x3 0x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: MfiWindowsHostUnreachable
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: MfiWindowsHostUnreachable
+        exp_alerts:
+          - exp_labels: {severity: critical, job: windows, instance: win-1}
+            exp_annotations:
+              summary: "Windows server win-1 is not answering monitoring"
+              runbook: docs/operations/runbooks/windows-server.md#monitoring
