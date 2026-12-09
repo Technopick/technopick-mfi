@@ -14,81 +14,347 @@
   "go_live_date": "2027-01-04",
   "open_months": 3,
   "branches": [
-    {"code": "HQ01", "name": "Head office (test)"},
-    {"code": "NKR01", "name": "Nakuru (test)"}
+    {
+      "code": "HQ01",
+      "name": "Head office (test)"
+    },
+    {
+      "code": "NKR01",
+      "name": "Nakuru (test)"
+    }
   ],
   "chart_of_accounts": [
-    {"code": "1000-CASH-HQ01", "name": "Branch cash - Head office", "class": "ASSET"},
-    {"code": "1001-TILL-HQ01-01", "name": "Till HQ01-T1", "class": "ASSET"},
-    {"code": "1010-CASH-NKR01", "name": "Branch cash - Nakuru", "class": "ASSET"},
-    {"code": "1011-TILL-NKR01-01", "name": "Till NKR01-T1", "class": "ASSET"},
-    {"code": "1110-MPESA-B2C-CLEARING", "name": "M-Pesa B2C clearing", "class": "ASSET"},
-    {"code": "1120-MPESA-C2B-CLEARING", "name": "M-Pesa paybill clearing", "class": "ASSET"},
-    {"code": "1200-LOANS-PRINCIPAL", "name": "Loans receivable - principal", "class": "ASSET"},
-    {"code": "1210-INTEREST-RECEIVABLE", "name": "Interest receivable", "class": "ASSET"},
-    {"code": "1220-FEE-RECEIVABLE", "name": "Fee receivable", "class": "ASSET"},
-    {"code": "1230-PENALTY-RECEIVABLE", "name": "Penalty receivable", "class": "ASSET"},
-    {"code": "2110-SAVINGS-CONTROL", "name": "Members' savings", "class": "LIABILITY", "subledger": true},
-    {"code": "2120-INTEREST-PAYABLE", "name": "Interest payable on savings", "class": "LIABILITY"},
-    {"code": "2400-LOAN-OVERPAYMENTS", "name": "Loan overpayments", "class": "LIABILITY"},
-    {"code": "2900-SUSPENSE", "name": "Unmatched receipts suspense", "class": "LIABILITY"},
-    {"code": "2950-TELLER-OVERAGES", "name": "Teller overages", "class": "LIABILITY"},
-    {"code": "2960-WHT-PAYABLE", "name": "Withholding tax payable", "class": "LIABILITY"},
-    {"code": "3100-SHARE-CAPITAL", "name": "Member share capital", "class": "EQUITY"},
-    {"code": "4000-INTEREST-INCOME", "name": "Interest income on loans", "class": "INCOME"},
-    {"code": "4100-FEE-PROCESSING", "name": "Loan processing fees", "class": "INCOME"},
-    {"code": "4300-PENALTY-INCOME", "name": "Penalty income", "class": "INCOME"},
-    {"code": "4400-RECOVERIES", "name": "Recoveries of loans written off", "class": "INCOME"},
-    {"code": "5100-LOAN-WRITE-OFFS", "name": "Loan write-offs", "class": "EXPENSE"},
-    {"code": "5200-TELLER-SHORTAGES", "name": "Teller shortages", "class": "EXPENSE"},
-    {"code": "5300-SAVINGS-INTEREST", "name": "Interest on savings", "class": "EXPENSE"}
+    {
+      "code": "1000-CASH-HQ01",
+      "name": "Branch cash - Head office",
+      "class": "ASSET"
+    },
+    {
+      "code": "1001-TILL-HQ01-01",
+      "name": "Till HQ01-T1",
+      "class": "ASSET"
+    },
+    {
+      "code": "1010-CASH-NKR01",
+      "name": "Branch cash - Nakuru",
+      "class": "ASSET"
+    },
+    {
+      "code": "1011-TILL-NKR01-01",
+      "name": "Till NKR01-T1",
+      "class": "ASSET"
+    },
+    {
+      "code": "1110-MPESA-B2C-CLEARING",
+      "name": "M-Pesa B2C clearing",
+      "class": "ASSET"
+    },
+    {
+      "code": "1120-MPESA-C2B-CLEARING",
+      "name": "M-Pesa paybill clearing",
+      "class": "ASSET"
+    },
+    {
+      "code": "1200-LOANS-PRINCIPAL",
+      "name": "Loans receivable - principal",
+      "class": "ASSET"
+    },
+    {
+      "code": "1210-INTEREST-RECEIVABLE",
+      "name": "Interest receivable",
+      "class": "ASSET"
+    },
+    {
+      "code": "1220-FEE-RECEIVABLE",
+      "name": "Fee receivable",
+      "class": "ASSET"
+    },
+    {
+      "code": "1230-PENALTY-RECEIVABLE",
+      "name": "Penalty receivable",
+      "class": "ASSET"
+    },
+    {
+      "code": "1300-BANK",
+      "name": "Bank current account",
+      "class": "ASSET"
+    },
+    {
+      "code": "2110-SAVINGS-CONTROL",
+      "name": "Members' savings",
+      "class": "LIABILITY",
+      "subledger": true
+    },
+    {
+      "code": "2120-INTEREST-PAYABLE",
+      "name": "Interest payable on savings",
+      "class": "LIABILITY"
+    },
+    {
+      "code": "2400-LOAN-OVERPAYMENTS",
+      "name": "Loan overpayments",
+      "class": "LIABILITY"
+    },
+    {
+      "code": "2410-DIVIDENDS-PAYABLE",
+      "name": "Dividends payable",
+      "class": "LIABILITY"
+    },
+    {
+      "code": "2420-WHT-DIVIDENDS",
+      "name": "Withholding tax on dividends",
+      "class": "LIABILITY"
+    },
+    {
+      "code": "2900-SUSPENSE",
+      "name": "Unmatched receipts suspense",
+      "class": "LIABILITY"
+    },
+    {
+      "code": "2950-TELLER-OVERAGES",
+      "name": "Teller overages",
+      "class": "LIABILITY"
+    },
+    {
+      "code": "2960-WHT-PAYABLE",
+      "name": "Withholding tax payable",
+      "class": "LIABILITY"
+    },
+    {
+      "code": "3100-SHARE-CAPITAL",
+      "name": "Member share capital",
+      "class": "EQUITY"
+    },
+    {
+      "code": "3300-RETAINED-EARNINGS",
+      "name": "Retained earnings",
+      "class": "EQUITY"
+    },
+    {
+      "code": "3900-OPENING-BALANCES",
+      "name": "Opening balance clearing (migration)",
+      "class": "EQUITY"
+    },
+    {
+      "code": "4000-INTEREST-INCOME",
+      "name": "Interest income on loans",
+      "class": "INCOME"
+    },
+    {
+      "code": "4100-FEE-PROCESSING",
+      "name": "Loan processing fees",
+      "class": "INCOME"
+    },
+    {
+      "code": "4300-PENALTY-INCOME",
+      "name": "Penalty income",
+      "class": "INCOME"
+    },
+    {
+      "code": "4400-RECOVERIES",
+      "name": "Recoveries of loans written off",
+      "class": "INCOME"
+    },
+    {
+      "code": "5100-LOAN-WRITE-OFFS",
+      "name": "Loan write-offs",
+      "class": "EXPENSE"
+    },
+    {
+      "code": "5200-TELLER-SHORTAGES",
+      "name": "Teller shortages",
+      "class": "EXPENSE"
+    },
+    {
+      "code": "5300-SAVINGS-INTEREST",
+      "name": "Interest on savings",
+      "class": "EXPENSE"
+    }
   ],
   "savings_products": [
-    {"code": "SAV01", "name": "Ordinary savings", "control_account": "2110-SAVINGS-CONTROL",
-     "interest_rate": 6, "interest_min_balance": 1000, "withholding_tax_rate": 15,
-     "interest_expense_account": "5300-SAVINGS-INTEREST", "interest_payable_account": "2120-INTEREST-PAYABLE",
-     "withholding_tax_account": "2960-WHT-PAYABLE"}
+    {
+      "code": "SAV01",
+      "name": "Ordinary savings",
+      "control_account": "2110-SAVINGS-CONTROL",
+      "interest_rate": 6,
+      "interest_min_balance": 1000,
+      "withholding_tax_rate": 15,
+      "interest_expense_account": "5300-SAVINGS-INTEREST",
+      "interest_payable_account": "2120-INTEREST-PAYABLE",
+      "withholding_tax_account": "2960-WHT-PAYABLE"
+    }
   ],
   "branch_cash": [
-    {"branch": "HQ01", "cash_account": "1000-CASH-HQ01", "shortage_account": "5200-TELLER-SHORTAGES", "overage_account": "2950-TELLER-OVERAGES"},
-    {"branch": "NKR01", "cash_account": "1010-CASH-NKR01", "shortage_account": "5200-TELLER-SHORTAGES", "overage_account": "2950-TELLER-OVERAGES"}
+    {
+      "branch": "HQ01",
+      "cash_account": "1000-CASH-HQ01",
+      "shortage_account": "5200-TELLER-SHORTAGES",
+      "overage_account": "2950-TELLER-OVERAGES"
+    },
+    {
+      "branch": "NKR01",
+      "cash_account": "1010-CASH-NKR01",
+      "shortage_account": "5200-TELLER-SHORTAGES",
+      "overage_account": "2950-TELLER-OVERAGES"
+    }
   ],
   "tills": [
-    {"code": "HQ01-T1", "branch": "HQ01", "cash_account": "1001-TILL-HQ01-01"},
-    {"code": "NKR01-T1", "branch": "NKR01", "cash_account": "1011-TILL-NKR01-01"}
+    {
+      "code": "HQ01-T1",
+      "branch": "HQ01",
+      "cash_account": "1001-TILL-HQ01-01"
+    },
+    {
+      "code": "NKR01-T1",
+      "branch": "NKR01",
+      "cash_account": "1011-TILL-NKR01-01"
+    }
   ],
-  "teller_policy": {"withdrawal_approval_above": 50000, "deposit_approval_above": 1000000},
+  "teller_policy": {
+    "withdrawal_approval_above": 50000,
+    "deposit_approval_above": 1000000
+  },
   "loan_products": [
-    {"code": "BIASHARA", "name": "Biashara business loan", "interest_method": "REDUCING_BALANCE", "annual_rate": 0.18,
-     "min_principal": 5000, "max_principal": 1000000, "min_term_months": 3, "max_term_months": 36, "upfront_fee_rate": 0.02,
-     "allocation_strategy": "COMPONENT_FIRST", "allocation_order": ["PENALTY", "FEE", "INTEREST", "PRINCIPAL"],
-     "penalty": {"method": "FLAT_ONCE", "flat": 200, "grace_days": 3},
-     "accounts": {"principal": "1200-LOANS-PRINCIPAL", "interest_receivable": "1210-INTEREST-RECEIVABLE",
-                  "interest_income": "4000-INTEREST-INCOME", "fee_receivable": "1220-FEE-RECEIVABLE", "fee_income": "4100-FEE-PROCESSING",
-                  "penalty_receivable": "1230-PENALTY-RECEIVABLE", "penalty_income": "4300-PENALTY-INCOME",
-                  "overpayment": "2400-LOAN-OVERPAYMENTS", "write_off": "5100-LOAN-WRITE-OFFS", "write_off_recovery": "4400-RECOVERIES"}},
-    {"code": "DHARURA", "name": "Dharura emergency loan", "interest_method": "FLAT", "annual_rate": 0.12,
-     "min_principal": 1000, "max_principal": 50000, "min_term_months": 1, "max_term_months": 6,
-     "allocation_strategy": "INSTALLMENT_FIRST", "allocation_order": ["PENALTY", "FEE", "INTEREST", "PRINCIPAL"],
-     "penalty": {"method": "NONE"},
-     "accounts": {"principal": "1200-LOANS-PRINCIPAL", "interest_receivable": "1210-INTEREST-RECEIVABLE",
-                  "interest_income": "4000-INTEREST-INCOME", "fee_receivable": "1220-FEE-RECEIVABLE", "fee_income": "4100-FEE-PROCESSING",
-                  "penalty_receivable": "1230-PENALTY-RECEIVABLE", "penalty_income": "4300-PENALTY-INCOME",
-                  "overpayment": "2400-LOAN-OVERPAYMENTS", "write_off": "5100-LOAN-WRITE-OFFS"}}
+    {
+      "code": "BIASHARA",
+      "name": "Biashara business loan",
+      "interest_method": "REDUCING_BALANCE",
+      "annual_rate": 0.18,
+      "min_principal": 5000,
+      "max_principal": 1000000,
+      "min_term_months": 3,
+      "max_term_months": 36,
+      "upfront_fee_rate": 0.02,
+      "allocation_strategy": "COMPONENT_FIRST",
+      "allocation_order": [
+        "PENALTY",
+        "FEE",
+        "INTEREST",
+        "PRINCIPAL"
+      ],
+      "penalty": {
+        "method": "FLAT_ONCE",
+        "flat": 200,
+        "grace_days": 3
+      },
+      "accounts": {
+        "principal": "1200-LOANS-PRINCIPAL",
+        "interest_receivable": "1210-INTEREST-RECEIVABLE",
+        "interest_income": "4000-INTEREST-INCOME",
+        "fee_receivable": "1220-FEE-RECEIVABLE",
+        "fee_income": "4100-FEE-PROCESSING",
+        "penalty_receivable": "1230-PENALTY-RECEIVABLE",
+        "penalty_income": "4300-PENALTY-INCOME",
+        "overpayment": "2400-LOAN-OVERPAYMENTS",
+        "write_off": "5100-LOAN-WRITE-OFFS",
+        "write_off_recovery": "4400-RECOVERIES"
+      }
+    },
+    {
+      "code": "DHARURA",
+      "name": "Dharura emergency loan",
+      "interest_method": "FLAT",
+      "annual_rate": 0.12,
+      "min_principal": 1000,
+      "max_principal": 50000,
+      "min_term_months": 1,
+      "max_term_months": 6,
+      "allocation_strategy": "INSTALLMENT_FIRST",
+      "allocation_order": [
+        "PENALTY",
+        "FEE",
+        "INTEREST",
+        "PRINCIPAL"
+      ],
+      "penalty": {
+        "method": "NONE"
+      },
+      "accounts": {
+        "principal": "1200-LOANS-PRINCIPAL",
+        "interest_receivable": "1210-INTEREST-RECEIVABLE",
+        "interest_income": "4000-INTEREST-INCOME",
+        "fee_receivable": "1220-FEE-RECEIVABLE",
+        "fee_income": "4100-FEE-PROCESSING",
+        "penalty_receivable": "1230-PENALTY-RECEIVABLE",
+        "penalty_income": "4300-PENALTY-INCOME",
+        "overpayment": "2400-LOAN-OVERPAYMENTS",
+        "write_off": "5100-LOAN-WRITE-OFFS"
+      }
+    }
   ],
   "mpesa": {
-    "paybills": [{"short_code": "600991", "branch": "HQ01", "clearing_account": "1120-MPESA-C2B-CLEARING",
-                  "suspense_account": "2900-SUSPENSE", "max_amount": 150000}],
-    "b2c_accounts": [{"short_code": "600000", "branch": "HQ01", "clearing_account": "1110-MPESA-B2C-CLEARING", "max_amount": 250000}]
+    "paybills": [
+      {
+        "short_code": "600991",
+        "branch": "HQ01",
+        "clearing_account": "1120-MPESA-C2B-CLEARING",
+        "suspense_account": "2900-SUSPENSE",
+        "max_amount": 150000
+      }
+    ],
+    "b2c_accounts": [
+      {
+        "short_code": "600000",
+        "branch": "HQ01",
+        "clearing_account": "1110-MPESA-B2C-CLEARING",
+        "max_amount": 250000
+      }
+    ]
   },
   "staff": [
-    {"username": "teller.hq", "roles": ["TELLER"], "branch": "HQ01"},
-    {"username": "teller.nkr", "roles": ["TELLER"], "branch": "NKR01"},
-    {"username": "officer.hq", "roles": ["LOAN_OFFICER"], "branch": "HQ01"},
-    {"username": "manager.hq", "roles": ["BRANCH_MANAGER"], "branch": "HQ01"},
-    {"username": "manager.nkr", "roles": ["BRANCH_MANAGER"], "branch": "NKR01"},
-    {"username": "supervisor", "roles": ["SUPERVISOR", "OPERATIONS"]},
-    {"username": "finance.one", "roles": ["FINANCE"]},
-    {"username": "finance.two", "roles": ["FINANCE"]}
+    {
+      "username": "teller.hq",
+      "roles": [
+        "TELLER"
+      ],
+      "branch": "HQ01"
+    },
+    {
+      "username": "teller.nkr",
+      "roles": [
+        "TELLER"
+      ],
+      "branch": "NKR01"
+    },
+    {
+      "username": "officer.hq",
+      "roles": [
+        "LOAN_OFFICER"
+      ],
+      "branch": "HQ01"
+    },
+    {
+      "username": "manager.hq",
+      "roles": [
+        "BRANCH_MANAGER"
+      ],
+      "branch": "HQ01"
+    },
+    {
+      "username": "manager.nkr",
+      "roles": [
+        "BRANCH_MANAGER"
+      ],
+      "branch": "NKR01"
+    },
+    {
+      "username": "supervisor",
+      "roles": [
+        "SUPERVISOR",
+        "OPERATIONS"
+      ]
+    },
+    {
+      "username": "finance.one",
+      "roles": [
+        "FINANCE"
+      ]
+    },
+    {
+      "username": "finance.two",
+      "roles": [
+        "FINANCE"
+      ]
+    }
   ]
 }

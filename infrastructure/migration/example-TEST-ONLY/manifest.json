@@ -1,0 +1,11 @@
+{
+  "format": "technopick-migration/v1",
+  "_note": "TEST-ONLY: fictitious members and balances for the fictitious TEST-MAVUNO Sacco (infrastructure/onboarding/example-sacco-TEST-ONLY.json).",
+  "tenant_code": "TEST-MAVUNO",
+  "source_system": "LegacySacco 4.2 (TEST)",
+  "cutover_date": "2027-01-03",
+  "clearing_account": "3900-OPENING-BALANCES",
+  "consent_version": "LEGACY-TEST-2019",
+  "prepared_by": "Migration analyst (TEST)",
+  "reviewed_by": "Finance manager (TEST)"
+}

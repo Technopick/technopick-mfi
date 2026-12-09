@@ -202,4 +202,16 @@ echo "== tenant onboarding tests as the administrator (last: it adds a tenant)"
 psql -v ON_ERROR_STOP=1 -d "$DB" -v def="$(cat "$HERE/../../../../../infrastructure/onboarding/example-sacco-TEST-ONLY.json")" \
   -f "$HERE/onboarding_test.sql"
 
+echo "== balance migration tests as the administrator (after onboarding: uses TEST-MAVUNO)"
+EX="$HERE/../../../../../infrastructure/migration/example-TEST-ONLY"
+{
+  echo "SET client_min_messages = warning;"
+  echo "DO \$\$ BEGIN PERFORM migration.prepare(); END \$\$;"
+  echo "\\copy pg_temp.mig_member (legacy_number, first_name, middle_name, last_name, date_of_birth, id_type, id_number, kra_pin, phone, email, branch, joined_on, kyc_verified) FROM '$EX/members.csv' WITH (FORMAT csv, HEADER MATCH)"
+  echo "\\copy pg_temp.mig_savings (legacy_account, legacy_member, product, branch, balance, opened_on, status) FROM '$EX/savings.csv' WITH (FORMAT csv, HEADER MATCH)"
+  echo "\\copy pg_temp.mig_share (legacy_member, amount) FROM '$EX/shares.csv' WITH (FORMAT csv, HEADER MATCH)"
+  echo "\\copy pg_temp.mig_tb (account_code, branch, debit, credit) FROM '$EX/trial_balance.csv' WITH (FORMAT csv, HEADER MATCH)"
+  echo "\\i $HERE/migration_test.sql"
+} | psql -v ON_ERROR_STOP=1 -d "$DB" -v manifest="$(cat "$EX/manifest.json")"
+
 echo "== done"

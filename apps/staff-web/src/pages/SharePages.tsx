@@ -17,7 +17,7 @@ type Preview = Schemas["DividendPreview"];
 type Line = Schemas["DividendLineView"];
 
 const BASE = "/api/v1/shares";
-const KIND: Record<string, string> = { PURCHASE: "Bought", TRANSFER_IN: "Transferred in", TRANSFER_OUT: "Transferred out" };
+const KIND: Record<string, string> = { PURCHASE: "Bought", OPENING: "Opening balance (migrated)", TRANSFER_IN: "Transferred in", TRANSFER_OUT: "Transferred out" };
 
 function SettingsNote({ settings }: { settings: Settings | null }) {
   if (!settings) return <p className="warning">Share capital is not set up yet. Finance sets it up on the Dividends page.</p>;

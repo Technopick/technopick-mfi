@@ -13,11 +13,11 @@ BEGIN
   IF EXISTS (SELECT 1 FROM onboarding.validate(d) WHERE severity = 'ERROR') THEN
     RAISE EXCEPTION 'TEST FAILED OB1 errors: %', (SELECT string_agg(message, '; ') FROM onboarding.validate(d) WHERE severity = 'ERROR');
   END IF;
-  IF (SELECT count(*) FROM onboarding.validate(d) WHERE severity = 'WARNING') <> 3 THEN
+  IF (SELECT count(*) FROM onboarding.validate(d) WHERE severity = 'WARNING') <> 8 THEN
     RAISE EXCEPTION 'TEST FAILED OB1 warnings: %', (SELECT string_agg(message, '; ') FROM onboarding.validate(d));
   END IF;
 END $$;
-\echo PASS OB1 the TEST-ONLY example validates with its three expected warnings
+\echo PASS OB1 the TEST-ONLY example validates with its eight expected warnings
 
 -- ---------- OB2 a broken definition: every problem reported at once, nothing created ----------
 DO $$
@@ -41,7 +41,7 @@ BEGIN
   d := jsonb_set(d, '{reviewed_by}', d->'prepared_by');
   d := jsonb_set(d, '{tills,0,cash_account}', '"2110-SAVINGS-CONTROL"');
   d := jsonb_set(d, '{loan_products,0,accounts,principal}', '"1299-NOWHERE"');
-  d := jsonb_set(d, '{chart_of_accounts,10,subledger}', 'false');
+  d := jsonb_set(d, '{chart_of_accounts,11,subledger}', 'false');  -- 2110-SAVINGS-CONTROL
   d := jsonb_set(d, '{branch_cash,1,branch}', '"MSA01"');
   d := jsonb_set(d, '{savings_products,0,interest_rate}', '"six"');            -- a word where a number belongs
   d := jsonb_set(d, '{staff,0,roles}', '["CASHIER"]');
@@ -68,7 +68,7 @@ DO $$
 DECLARE s jsonb;
 BEGIN
   s := onboarding.apply((SELECT d FROM def), NULL, 'admin (TEST)', true);
-  IF NOT (s->>'dry_run')::boolean OR (s#>>'{created,accounts}')::int <> 24 OR (s#>>'{created,loan_products}')::int <> 2
+  IF NOT (s->>'dry_run')::boolean OR (s#>>'{created,accounts}')::int <> 29 OR (s#>>'{created,loan_products}')::int <> 2
      OR jsonb_array_length(s->'staff_for_identity_provider') <> 8 THEN
     RAISE EXCEPTION 'TEST FAILED OB3 summary %', s;
   END IF;
@@ -101,7 +101,7 @@ DECLARE
 BEGIN
   s := onboarding.apply((SELECT d FROM def), repeat('b', 64), 'admin (TEST)', false);
   t := (s->>'tenant_id')::uuid;
-  IF (SELECT count(*) FROM ledger.gl_account WHERE tenant_id = t) <> 24
+  IF (SELECT count(*) FROM ledger.gl_account WHERE tenant_id = t) <> 29
      OR (SELECT count(*) FROM savings.till WHERE tenant_id = t) <> 2
      OR (SELECT current_date_ FROM tenancy.business_date WHERE tenant_id = t) <> date '2027-01-04'
      OR (SELECT count(*) FROM ledger.accounting_period WHERE tenant_id = t AND status = 'OPEN') <> 3
@@ -142,7 +142,7 @@ BEGIN
   PERFORM set_config('app.tenant_id', '00000000-0000-0000-0000-0000000000a1', true);
   IF EXISTS (SELECT 1 FROM ledger.gl_account WHERE tenant_id = t) THEN RAISE EXCEPTION 'TEST FAILED OB6 another tenant sees the accounts'; END IF;
   PERFORM set_config('app.tenant_id', t::text, true);
-  IF (SELECT count(*) FROM ledger.gl_account) <> 24 THEN RAISE EXCEPTION 'TEST FAILED OB6 the tenant does not see its 24 accounts'; END IF;
+  IF (SELECT count(*) FROM ledger.gl_account) <> 29 THEN RAISE EXCEPTION 'TEST FAILED OB6 the tenant does not see its 29 accounts'; END IF;
   BEGIN
     PERFORM onboarding.validate('{}'::jsonb);
     RAISE EXCEPTION 'TEST FAILED OB6 the application role can run onboarding';

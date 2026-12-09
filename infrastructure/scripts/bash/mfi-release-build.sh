@@ -8,6 +8,7 @@
 #     scripts/                              backup, restore and release scripts with their SQL
 #     monitoring/                           Prometheus alert rules
 #     onboarding/                           the onboarding file reference and a TEST-ONLY example
+#     migration/                            the balance migration file reference and a TEST-ONLY example
 #     MANIFEST                              version, commit, build time, database schema version
 #     SHA256SUMS                            checksums of everything above
 #
@@ -48,6 +49,7 @@ mkdir -p "$r/scripts/bash"
 cp "$REPO"/infrastructure/scripts/bash/mfi-*.sh "$r/scripts/bash/"
 cp "$REPO/infrastructure/monitoring/prometheus/mfi-alerts.yml" "$r/monitoring/"
 cp -r "$REPO/infrastructure/onboarding" "$r/onboarding"
+cp -r "$REPO/infrastructure/migration" "$r/migration"
 
 schema="$(ls "$REPO/services/core-banking/src/main/resources/db/migration" | sed -nE 's/^V([0-9]+)__.*/\1/p' | sort -n | tail -1)"
 commit="$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)"
