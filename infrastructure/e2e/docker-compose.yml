@@ -186,5 +186,6 @@ services:
       PGDATABASE: mfi
     volumes:
       - ./seed:/seed:ro
+      - ../scripts:/scripts:ro
     networks: [mfi]
-    command: ["psql", "-f", "/seed/seed-e2e-TEST-ONLY.sql"]
+    command: ["bash", "/seed/seed-e2e.sh"]

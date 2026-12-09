@@ -37,4 +37,5 @@ Browser test: `cd apps/staff-web && npx playwright install chromium && npm run e
   the integration runtime reads it as `mfi.daraja.certificate-pem` (Spring config tree), so no
   private key is ever committed.
 - Callbacks (Daraja and USSD) are accepted only from the stack's private subnet `172.30.57.0/24`.
-- Seed data (`seed/seed-e2e-TEST-ONLY.sql`): one fictitious institution, business date = today.
+- Seed data: `seed/onboarding-e2e-TEST-ONLY.json`, one fictitious institution with go-live today, loaded by
+  `seed/seed-e2e.sh` through the real onboarding tool (`infrastructure/scripts/bash/mfi-tenant-onboard.sh`, ADR-0047).

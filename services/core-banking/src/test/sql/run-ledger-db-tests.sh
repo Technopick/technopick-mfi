@@ -198,4 +198,8 @@ PGPASSWORD="$APP_PW" psql -h "${MFI_APP_HOST:-${PGHOST:-localhost}}" -U mfi_app 
 echo "== operational health tests as application role mfi_app"
 PGPASSWORD="$APP_PW" psql -h "${MFI_APP_HOST:-${PGHOST:-localhost}}" -U mfi_app -d "$DB" -f "$HERE/ops_health_test.sql"
 
+echo "== tenant onboarding tests as the administrator (last: it adds a tenant)"
+psql -v ON_ERROR_STOP=1 -d "$DB" -v def="$(cat "$HERE/../../../../../infrastructure/onboarding/example-sacco-TEST-ONLY.json")" \
+  -f "$HERE/onboarding_test.sql"
+
 echo "== done"
