@@ -92,8 +92,12 @@ GRANT USAGE ON SCHEMA ledger TO mfi_drill_reader;
 Write-Host ('   source: ' + (Admin $src @('-c', "SELECT (SELECT count(*) FROM ledger.journal_line) || ' journal lines, ' || pg_size_pretty(pg_database_size(current_database()))")))
 
 Write-Host '== throwaway encryption key (TEST-ONLY)'
-$env:GNUPGHOME = Join-Path $work 'gnupg'
-New-Item -ItemType Directory -Path $env:GNUPGHOME | Out-Null
+$gpgHome = Join-Path $work 'gnupg'
+New-Item -ItemType Directory -Path $gpgHome | Out-Null
+# Git for Windows' gpg (an MSYS program) takes C:\... as a relative folder; give it its own form of the path.
+# Gpg4win, used on servers, takes Windows paths as they are.
+$cygpath = Join-Path (Split-Path -Parent $env:MFI_GPG_EXE) 'cygpath.exe'
+$env:GNUPGHOME = if (Test-Path $cygpath) { (Invoke-MfiNative $cygpath @('-u', $gpgHome)).StdOut.Trim() } else { $gpgHome }
 # a parameter file: Windows PowerShell 5.1 drops empty arguments, so no --passphrase ''
 $keySpec = Join-Path $work 'key.txt'
 [System.IO.File]::WriteAllText($keySpec, "%no-protection`nKey-Type: RSA`nKey-Length: 3072`nSubkey-Type: RSA`nSubkey-Length: 3072`nSubkey-Usage: encrypt`nName-Real: MFI drill TEST-ONLY`nName-Email: drill@technopick.invalid`nExpire-Date: 0`n%commit`n", $utf8)
@@ -140,7 +144,7 @@ Check ($r.Code -ne 0 -and $r.Output -match 'already exists') "refused to restore
 Write-Host '== a changed byte in the backup is caught'
 Copy-Item -LiteralPath $B -Destination (Join-Path $work 'damaged') -Recurse
 $fs = [System.IO.File]::Open((Join-Path $work 'damaged\mfi.dump.gpg'), 'Open', 'ReadWrite')
-$fs.Position = 4000; $fs.WriteByte(88); $fs.Close()
+$fs.Position = 4000; $old = $fs.ReadByte(); $fs.Position = 4000; $fs.WriteByte(255 - $old); $fs.Close()   # inverted: always a change
 $r = Invoke-Step 'Restore-MfiBackup.ps1' @('-Backup', (Join-Path $work 'damaged'), '-Database', $dst2)
 Check ($r.Code -ne 0 -and $r.Output -match 'checksums do not match') 'damaged backup refused before restoring'
 

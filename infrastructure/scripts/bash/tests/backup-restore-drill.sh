@@ -118,7 +118,10 @@ elif grep -q "already exists" "$WORK/over.txt"; then ok "refused to restore over
 
 echo "== a changed byte in the backup is caught"
 cp -r "$B" "$WORK/damaged"
-printf 'X' | dd of="$WORK/damaged/mfi.dump.gpg" bs=1 seek=4000 conv=notrunc status=none
+# invert one byte (writing a fixed byte would change nothing if it were already there)
+byte=$(od -An -tu1 -j4000 -N1 "$WORK/damaged/mfi.dump.gpg" | tr -d ' ')
+printf "\\$(printf '%03o' $((255 - byte)))" | dd of="$WORK/damaged/mfi.dump.gpg" bs=1 seek=4000 conv=notrunc status=none
+cmp -s "$B/mfi.dump.gpg" "$WORK/damaged/mfi.dump.gpg" && bad "the drill did not change the copy"
 if bash "$BASH_DIR/mfi-restore-verify.sh" "$WORK/damaged" "$DST2" > "$WORK/damaged.txt" 2>&1; then bad "damaged backup accepted"
 elif grep -q "checksums do not match" "$WORK/damaged.txt"; then ok "damaged backup refused before restoring"; else cat "$WORK/damaged.txt"; bad "unexpected failure"; fi
 

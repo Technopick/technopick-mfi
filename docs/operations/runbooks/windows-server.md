@@ -8,8 +8,7 @@ Configuration: `deploy\windows-server\`. Run every script from an elevated Windo
 Any release to a server that serves real members needs approval first, and is announced to the
 branches: tellers and members lose service for the minute the services restart.
 
-Backups and monitoring on Windows are not covered yet (next increment); until then this server is
-for TEST or staging only.
+Backups, restore checks and monitoring: sections below (ADR-0051).
 
 ## What is on the server
 | Path (MFI_HOME = `C:\Technopick\MFI`) | What | Who can read it |
@@ -23,6 +22,9 @@ for TEST or staging only.
 | `services\<id>\` | WinSW wrapper and the service definition written at activation (holds the settings) | + that service only |
 | `logs\<id>\` | `<id>.out.log` (the application), `.err.log`, `.wrapper.log` | + that service (write) |
 | `release-history.log` | every activation, failure and rollback | Administrators |
+| `config\backup.env`, `config\backup.pgpass` | backup settings (no secrets) and the backup role's password | Administrators, SYSTEM |
+| `logs\backup\` | one log per nightly backup | Administrators, SYSTEM |
+| the backup folder (for example `E:\mfi-backups`) | one folder per backup, same format as on Linux | Administrators, SYSTEM |
 
 | Windows service | Runs as | Listens on |
 |------|------|------|
@@ -103,6 +105,61 @@ Database migrations are not undone: releases keep the schema usable by the relea
 2. Check PostgreSQL and RabbitMQ are running (`Get-Service postgresql*, RabbitMQ`).
 3. Fix the cause (setting, disk, database), then `Enable-MfiRelease.ps1` the release that should run.
 
+## Backups
+The database role `mfi_backup` (`LOGIN NOSUPERUSER BYPASSRLS`, `GRANT pg_read_all_data`) reads everything
+and can change nothing. Its password comes from the secret store.
+
+1. Put backups on a different drive from the database (and off the server every day, below).
+2. Write `C:\Technopick\MFI\config\backup.pgpass` with one line,
+   `localhost:5432:mfi:mfi_backup:<password>`, from the secret store.
+3. If backups are to be encrypted (recommended): install Gpg4win, import only the backup public key
+   into a key folder (for example `config\gnupg`); the private key is kept off the server by the people
+   named in the key ceremony (approval needed).
+4. Schedule it:
+   ```powershell
+   .\Register-MfiBackupTask.ps1 -BackupDir E:\mfi-backups -At 01:30 -KeepDays 30 `
+      -MetricsFile 'C:\Program Files\windows_exporter\textfile_inputs\mfi_backup.prom' `
+      -GpgRecipient backups@kilimo.co.ke -GpgExe 'C:\Program Files (x86)\GnuPG\bin\gpg.exe' -GpgHome C:\Technopick\MFI\config\gnupg
+   Start-ScheduledTask -TaskPath \Technopick\ -TaskName 'Technopick MFI backup'    # once, to check
+   ```
+   The task runs as SYSTEM, one run at a time, started late if the server was off. Each run writes
+   `logs\backup\backup-<date>.log`; a failed run leaves a `*.incomplete` folder and a non-zero
+   "Last Run Result", and after 26 hours without success the alert `MfiBackupMissing` fires.
+5. Copy each night's backup folder off the server (a file share in another building, or the agreed
+   cloud store) with the organisation's tool; a backup that is only on this server is lost with it.
+
+A backup folder from this server restores on Linux with `mfi-restore-verify.sh` too (CI proves it).
+
+## Restoring and the monthly restore test
+```powershell
+$env:PGUSER = 'mfi_owner'; $env:PGPASSWORD = '<from the secret store>'   # an administrator role
+.\Restore-MfiBackup.ps1 -Backup E:\mfi-backups\mfi-mfi-20270104T223000Z -Database mfi_restore_test
+```
+It checks every file, creates missing roles (without passwords), restores into a NEW database only,
+and proves the restored data equals the backup's fingerprint (row counts, ledger totals, balances, audit
+chain heads, row digests), that every journal entry balances and that the audit chains are intact.
+`RESULT: restore verified` or `RESULT: FAILED (n)`. `-VerifyOnly` compares a backup with an existing
+database without changing it. Run the restore test monthly into a throwaway database, record the
+result, then drop that database. To go live from a restore, see the backup-and-restore runbook (the
+services are pointed at the restored database by its name in `config\*.env`, then
+`Restart-MfiServices.ps1`).
+
+## Monitoring
+- **windows_exporter** (from https://github.com/prometheus-community/windows_exporter, MSI) with the
+  collectors `cpu,cs,logical_disk,memory,net,os,service,system,textfile` and its textfile folder
+  `C:\Program Files\windows_exporter\textfile_inputs`, where the backup writes `mfi_backup.prom`.
+  Allow its port (9182) in Windows Firewall from the Prometheus server only. Scrape it as job `windows`.
+- **Core banking's figures** (`/actuator/prometheus`, MONITORING service account token): set
+  `SERVER_ADDRESS` in `config\core-banking.env` to the server's private address, allow port 8080 from the
+  Prometheus server only, run `Restart-MfiServices.ps1`, and scrape it as job `mfi-core`. The figures are
+  never published through IIS.
+- Alerts (`infrastructure/monitoring/prometheus/mfi-alerts.yml`): every platform alert, plus for Windows
+  `MfiWindowsHostUnreachable`, `MfiWindowsServiceNotRunning` (core banking, integration runtime,
+  PostgreSQL, RabbitMQ, IIS), `MfiWindowsDiskLow` (under 15% free) and `MfiWindowsDiskFull` (under 5%).
+  A stopped service: check its log in `logs\<id>\`, then `Start-Service` (or `Restart-MfiServices.ps1`
+  for the two platform services). A full disk: old logs and backups first; never PostgreSQL's files.
+
 ## Known limits
-- Backups, restore drills and monitoring on Windows: next increment.
-- One server only; no second application server.
+- One server only; no second application server, no standby database (point-in-time recovery and a
+  standby are not set up).
+- Off-site copying of backups is the organisation's tool and procedure, not these scripts.
