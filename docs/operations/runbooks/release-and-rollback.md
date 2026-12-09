@@ -1,5 +1,7 @@
 # Runbook: releasing and rolling back on a Linux server (ADR-0046)
 
+On Windows Server see `windows-server.md` (same release archive, PowerShell scripts, IIS).
+
 Scripts (in every release under `scripts/bash/`, and in `infrastructure/scripts/bash/`):
 `mfi-release-build.sh`, `mfi-host-setup.sh`, `mfi-release-install.sh`, `mfi-release-activate.sh`,
 `mfi-release-rollback.sh`. Configuration: `infrastructure/deployment/linux/`.
