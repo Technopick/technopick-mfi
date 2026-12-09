@@ -246,9 +246,79 @@ jobs:
       - name: Validate PowerShell scripts parse
         shell: pwsh
         run: |
-          Get-ChildItem infrastructure/scripts/powershell -Filter *.ps1 | ForEach-Object {
+          Get-ChildItem infrastructure/scripts/powershell -Filter *.ps1 -Recurse | ForEach-Object {
             $errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors) | Out-Null
             if ($errors) { $errors; throw "Parse errors in $($_.Name)" }
             Write-Host "OK $($_.Name)"
           }
+
+  windows-release-drill:
+    name: release install, upgrade and rollback on Windows Server 2025 with IIS (TEST-ONLY)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      PGUSER: postgres
+      PGPASSWORD: root
+      PGHOST: localhost
+      RABBIT_USER: mfi
+      RABBIT_PASSWORD: Rb${{ github.run_id }}w7Kq
+    steps:
+      # releases are built with LF line endings, as on Linux
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/staff-web/package-lock.json
+      - name: Build the service jars, the staff app and the drill's release archives
+        shell: bash
+        run: |
+          mvn -B -ntp -pl services/core-banking,services/integration -am package -DskipTests
+          (cd apps/staff-web && npm ci --no-audit --no-fund && npm run build)
+          bash infrastructure/scripts/bash/tests/make-drill-archives.sh "$PWD/dist"
+      - name: PostgreSQL 17 (preinstalled) and RabbitMQ (TEST-ONLY)
+        shell: pwsh
+        run: |
+          $pg = Get-Service -Name 'postgresql*' | Select-Object -First 1
+          Set-Service -Name $pg.Name -StartupType Automatic
+          Start-Service -Name $pg.Name
+          & "$env:PGBIN\pg_isready.exe" -h localhost
+          "PG_SERVICE=$($pg.Name)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          choco install rabbitmq -y --no-progress | Select-Object -Last 3
+          $sbin = (Get-ChildItem 'C:\Program Files\RabbitMQ Server' -Directory -Filter 'rabbitmq_server-*' | Select-Object -First 1).FullName + '\sbin'
+          # rabbitmqctl talks to the service with the service's Erlang cookie
+          $cookie = "$env:SystemRoot\System32\config\systemprofile\.erlang.cookie"
+          if (Test-Path $cookie) { Copy-Item $cookie "$env:USERPROFILE\.erlang.cookie" -Force }
+          for ($i = 0; $i -lt 20; $i++) { & "$sbin\rabbitmqctl.bat" status *> $null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 5 }
+          & "$sbin\rabbitmqctl.bat" add_user $env:RABBIT_USER $env:RABBIT_PASSWORD
+          & "$sbin\rabbitmqctl.bat" set_permissions -p / $env:RABBIT_USER '.*' '.*' '.*'
+      - name: Download WinSW, URL Rewrite and ARR (checked by the setup scripts)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path drop | Out-Null
+          Invoke-WebRequest https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe -OutFile drop/WinSW-x64.exe
+          Invoke-WebRequest https://download.microsoft.com/download/1/2/8/128E2E22-C1B9-44A4-BE2A-5859ED1D4592/rewrite_amd64_en-US.msi -OutFile drop/rewrite_amd64_en-US.msi
+          Invoke-WebRequest https://download.microsoft.com/download/E/9/8/E9849D6A-020E-47E4-9FD0-A023E99B54EB/requestRouter_amd64.msi -OutFile drop/requestRouter_amd64.msi
+          Get-ChildItem drop | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName).Hash)" }
+      - name: Drill (production mode, Windows services, IIS with TLS)
+        shell: powershell
+        run: |
+          $env:MFI_DRILL_DIST = "$env:GITHUB_WORKSPACE\dist"
+          $env:WINSW_EXE = "$env:GITHUB_WORKSPACE\drop\WinSW-x64.exe"
+          $env:URL_REWRITE_MSI = "$env:GITHUB_WORKSPACE\drop\rewrite_amd64_en-US.msi"
+          $env:ARR_MSI = "$env:GITHUB_WORKSPACE\drop\requestRouter_amd64.msi"
+          & .\infrastructure\scripts\powershell\tests\Test-MfiReleaseDrill.ps1 *>&1 | Tee-Object -FilePath drill.txt
+          if (-not (Select-String -Path drill.txt -Pattern 'DRILL RESULT: all checks passed' -Quiet)) { exit 1 }
+      - name: Service logs
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem C:\Technopick\MFI\logs -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+            "===== $($_.FullName)"; Get-Content $_.FullName -Tail 40 }

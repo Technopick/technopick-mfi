@@ -1,23 +1,26 @@
 <!--
-  WinSW service definition template for one Technopick deployable.
-  Tokens (@@...@@) are filled by infrastructure/scripts/powershell/Install-MfiService.ps1.
-  One JAR per service; the same JAR as the Linux container image (ADR-0005).
+  WinSW 2.12 definition of one Technopick MFI service on Windows Server (ADR-0050).
+  Written by the release scripts (MfiCommon.ps1, Write-MfiServiceDefinition) into
+  C:\Technopick\MFI\services\<id>\<id>.xml every time a release is activated, with the settings of
+  C:\Technopick\MFI\config\<name>.env as environment variables. The written file holds secrets: only
+  Administrators, SYSTEM and the service's own virtual account (NT SERVICE\<id>) can read it.
+  Do not edit the written file; change the .env file and activate (or restart with Restart-MfiServices.ps1).
 -->
 <service>
   <id>@@SERVICE_ID@@</id>
-  <name>@@DISPLAY_NAME@@</name>
-  <description>Technopick MFI platform - @@SERVICE_ID@@</description>
+  <name>Technopick MFI - @@DISPLAY_NAME@@</name>
+  <description>Technopick MFI platform: @@DISPLAY_NAME@@ (runs the active release in @@MFI_HOME@@\current)</description>
 
-  <executable>@@JAVA_HOME@@\bin\java.exe</executable>
-  <arguments>@@JVM_OPTS@@ -Dfile.encoding=UTF-8 -Duser.timezone=UTC -jar "@@INSTALL_DIR@@\app\@@JAR_NAME@@" --spring.config.additional-location=optional:file:@@CONFIG_DIR@@/</arguments>
-  <workingdirectory>@@INSTALL_DIR@@</workingdirectory>
+  <executable>@@MFI_HOME@@\jre\bin\java.exe</executable>
+  <arguments>@@JAVA_OPTS@@ -Djava.io.tmpdir="@@TMP_DIR@@" -Dfile.encoding=UTF-8 -Duser.timezone=UTC -jar "@@MFI_HOME@@\current\@@JAR@@"</arguments>
+  <workingdirectory>@@MFI_HOME@@\current</workingdirectory>
 
   <startmode>Automatic</startmode>
   <delayedAutoStart>true</delayedAutoStart>
   @@DEPENDS@@
 
-  <!-- Graceful shutdown: Spring Boot handles SIGTERM-equivalent via stoptimeout. -->
-  <stoptimeout>60 sec</stoptimeout>
+  <!-- Spring Boot finishes requests in flight when stopped. -->
+  <stoptimeout>70 sec</stoptimeout>
   <onfailure action="restart" delay="10 sec"/>
   <onfailure action="restart" delay="30 sec"/>
   <onfailure action="none"/>
@@ -29,5 +32,5 @@
     <keepFiles>20</keepFiles>
   </log>
 
-  @@SERVICE_ACCOUNT@@
+  @@ENVIRONMENT@@
 </service>

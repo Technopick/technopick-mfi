@@ -151,6 +151,7 @@ grep -q oidcAuthority <<<"$(curl "${S[@]}" https://staff.example.co.ke:$HTTPS_PO
 [[ "$(code https://staff.example.co.ke:$HTTPS_PORT/api/v1/lending/guarantor-calls)" == 401 ]] && ok "API reached through nginx (401 without a token)" \
   || bad "API through nginx"
 [[ "$(code https://staff.example.co.ke:$HTTPS_PORT/actuator/prometheus)" == 404 ]] && ok "metrics not published through nginx" || bad "metrics exposed"
+[[ "$(code https://staff.example.co.ke:$HTTPS_PORT/web.config)" == 404 ]] && ok "the IIS web.config is not served by nginx" || bad "web.config served"
 [[ "$(curl -s -o /dev/null -w '%{http_code}' --resolve staff.example.co.ke:$HTTP_PORT:127.0.0.1 http://staff.example.co.ke:$HTTP_PORT/)" == 301 ]] \
   && ok "plain http redirects to https" || bad "http not redirected"
 [[ "$(code https://callbacks.example.co.ke:$HTTPS_PORT/api/v1/lending/guarantor-calls)" == 404 ]] && ok "callback host does not expose the API" \

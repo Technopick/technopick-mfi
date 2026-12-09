@@ -3,9 +3,11 @@
 # Builds a release archive from already-built artifacts (ADR-0046):
 #   mfi-<version>.tar.gz (+ .sha256) containing
 #     core-banking.jar, integration.jar     the service jars
-#     staff-web/                            the built staff app (no config.json: that is per server)
-#     deploy/                               systemd units, environment examples, nginx configuration
-#     scripts/                              backup, restore and release scripts with their SQL
+#     staff-web/                            the built staff app (no config.json: that is per server), with its
+#                                           IIS web.config (nginx refuses to serve that file)
+#     deploy/                               systemd units, environment examples, nginx configuration;
+#                                           deploy/windows-server: WinSW template, settings examples, IIS
+#     scripts/                              backup, restore and release scripts with their SQL (bash, powershell)
 #     monitoring/                           Prometheus alert rules
 #     onboarding/                           the onboarding file reference and a TEST-ONLY example
 #     migration/                            the balance migration file reference and a TEST-ONLY example
@@ -41,12 +43,18 @@ cp "$core_jar" "$r/core-banking.jar"
 cp "$integration_jar" "$r/integration.jar"
 cp -r "$REPO/apps/staff-web/dist" "$r/staff-web"
 rm -f "$r/staff-web/config.json"
+cp "$REPO/infrastructure/deployment/windows-server/iis/staff-web.config" "$r/staff-web/web.config"
 cp -r "$REPO/infrastructure/deployment/linux/systemd" "$REPO/infrastructure/deployment/linux/env" \
       "$REPO/infrastructure/deployment/linux/nginx" "$r/deploy/"
+mkdir -p "$r/deploy/windows-server"
+cp -r "$REPO/infrastructure/deployment/windows-server/winsw" "$REPO/infrastructure/deployment/windows-server/config" \
+      "$REPO/infrastructure/deployment/windows-server/iis" "$r/deploy/windows-server/"
 cp "$REPO/apps/staff-web/public/config.example.json" "$r/deploy/staff-web-config.example.json"
 cp -r "$REPO/infrastructure/scripts/sql" "$r/scripts/sql"
 mkdir -p "$r/scripts/bash"
 cp "$REPO"/infrastructure/scripts/bash/mfi-*.sh "$r/scripts/bash/"
+mkdir -p "$r/scripts/powershell"
+cp "$REPO"/infrastructure/scripts/powershell/*.ps1 "$r/scripts/powershell/"
 cp "$REPO/infrastructure/monitoring/prometheus/mfi-alerts.yml" "$r/monitoring/"
 cp -r "$REPO/infrastructure/onboarding" "$r/onboarding"
 cp -r "$REPO/infrastructure/migration" "$r/migration"
