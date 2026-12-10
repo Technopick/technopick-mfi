@@ -258,4 +258,33 @@ UPDATE ledger.accounting_period SET status = 'CLOSED', closed_by = 'test'
 SQL
 PGPASSWORD="$APP_PW" psql -h "${MFI_APP_HOST:-${PGHOST:-localhost}}" -U mfi_app -d "$DB" -f "$HERE/year_end_test.sql"
 
+echo "== till limit and denomination tests (owner sets up TEST tenant D, then mfi_app)"
+psql -v ON_ERROR_STOP=1 -q -d "$DB" <<'SQL'
+INSERT INTO tenancy.tenant (tenant_id, code, legal_name, licence_type, deposits_allowed, base_currency) VALUES
+ ('00000000-0000-0000-0000-0000000000d4', 'TEST-TILL-D', 'TEST ONLY Sacco D (till limits)', 'DEPOSIT_TAKING_SACCO', true, 'KES');
+INSERT INTO tenancy.branch (tenant_id, branch_code, name) VALUES ('00000000-0000-0000-0000-0000000000d4', 'TD1', 'TEST branch');
+INSERT INTO ledger.gl_account (tenant_id, account_code, name, account_class, currency) VALUES
+ ('00000000-0000-0000-0000-0000000000d4', '1001-TD-VAULT', 'TEST vault', 'ASSET', 'KES'),
+ ('00000000-0000-0000-0000-0000000000d4', '1002-TD-TILL', 'TEST till', 'ASSET', 'KES'),
+ ('00000000-0000-0000-0000-0000000000d4', '2110-TD-SAVINGS', 'TEST deposits (no subledger)', 'LIABILITY', 'KES'),
+ ('00000000-0000-0000-0000-0000000000d4', '3000-TD-CAPITAL', 'TEST capital', 'EQUITY', 'KES'),
+ ('00000000-0000-0000-0000-0000000000d4', '5200-TD-SHORT', 'TEST shortages', 'EXPENSE', 'KES'),
+ ('00000000-0000-0000-0000-0000000000d4', '2950-TD-OVER', 'TEST overages', 'LIABILITY', 'KES');
+INSERT INTO ledger.accounting_period (tenant_id, period_id, start_date, end_date) VALUES
+ ('00000000-0000-0000-0000-0000000000d4', '2026-12', '2026-12-01', '2026-12-31');
+INSERT INTO tenancy.business_date (tenant_id, current_date_) VALUES ('00000000-0000-0000-0000-0000000000d4', '2026-12-10');
+INSERT INTO savings.branch_cash_account (tenant_id, branch_code, currency, gl_cash, gl_shortage, gl_overage) VALUES
+ ('00000000-0000-0000-0000-0000000000d4', 'TD1', 'KES', '1001-TD-VAULT', '5200-TD-SHORT', '2950-TD-OVER');
+INSERT INTO savings.till (tenant_id, till_id, till_code, branch_code, currency, gl_cash) VALUES
+ ('00000000-0000-0000-0000-0000000000d4', 'd4000000-0000-0000-0000-000000000001', 'TD1-T1', 'TD1', 'KES', '1002-TD-TILL');
+DO $$ DECLARE e uuid := gen_random_uuid(); BEGIN
+  INSERT INTO ledger.journal_entry (tenant_id, entry_id, idempotency_key, business_date, source, correlation_id, actor)
+  VALUES ('00000000-0000-0000-0000-0000000000d4', e, 'td-capital', '2026-12-10', 'TEST', 'td', 'test');
+  INSERT INTO ledger.journal_line (tenant_id, entry_id, line_no, account_code, side, amount, currency, branch_code) VALUES
+    ('00000000-0000-0000-0000-0000000000d4', e, 1, '1001-TD-VAULT', 'D', 100000, 'KES', 'TD1'),
+    ('00000000-0000-0000-0000-0000000000d4', e, 2, '3000-TD-CAPITAL', 'C', 100000, 'KES', 'TD1');
+END $$;
+SQL
+PGPASSWORD="$APP_PW" psql -h "${MFI_APP_HOST:-${PGHOST:-localhost}}" -U mfi_app -d "$DB" -f "$HERE/till_limits_test.sql"
+
 echo "== done"

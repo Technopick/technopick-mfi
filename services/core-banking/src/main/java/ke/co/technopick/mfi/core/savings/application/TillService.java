@@ -6,7 +6,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Currency;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 import java.util.UUID;
 import ke.co.technopick.mfi.canonical.Money;
@@ -30,6 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
  * till only when a different person approves the transfer. At close the teller counts the cash;
  * the system compares it with the till's ledger balance, and a difference is posted to teller
  * shortages or overages only after a supervisor approves it (or sends the teller back to recount).
+ * A till may have a cash limit set by a supervisor: the vault never fills it above the limit, and the
+ * teller is told when deposits take it over. The count may be given note by note (ADR-0054).
  */
 @Service
 public class TillService {
@@ -37,12 +41,19 @@ public class TillService {
     public enum Direction { VAULT_TO_TILL, TILL_TO_VAULT }
 
     public record TillView(String tillCode, String branchCode, String currency, boolean active, String openedBy,
-                           String sessionStatus) { }
+                           String sessionStatus, String cashHeld, String maxCash, String overLimitBy, String limitSetBy,
+                           OffsetDateTime limitSetAt) { }
+
+    /** One line of a note-by-note count: the face value of a note or coin and how many were counted. */
+    public record CountLine(String denomination, int quantity) { }
+
+    public record Denomination(String currency, String value, String kind) { }
 
     public record TillSessionView(UUID sessionId, String tillCode, String branchCode, String currency, String teller,
                                   LocalDate businessDate, String status, OffsetDateTime openedAt, String expectedCash,
                                   String countedAmount, String variance, int pendingTransactions, int pendingTransfers,
-                                  String varianceApprovedBy, String varianceReason) { }
+                                  String varianceApprovedBy, String varianceReason, String maxCash, String overLimitBy,
+                                  int countNo, List<CountLine> countLines) { }
 
     public record CashTransferView(UUID transferId, UUID sessionId, String tillCode, String teller, Direction direction,
                                    String amount, String currency, String status, String requestedBy,
@@ -73,14 +84,53 @@ public class TillService {
     public List<TillView> tills(UUID tenantId) {
         session.bind(tenantId);
         return jdbc.sql("""
-                SELECT t.till_code, t.branch_code, t.currency, t.active, s.teller, s.status
+                SELECT t.till_code, t.branch_code, t.currency, t.active, s.teller, s.status,
+                       savings.till_cash(t.tenant_id, t.till_id) AS cash, l.max_cash, l.updated_by, l.updated_at
                   FROM savings.till t
                   LEFT JOIN savings.till_session s ON s.tenant_id = t.tenant_id AND s.till_id = t.till_id AND s.status <> 'CLOSED'
+                  LEFT JOIN savings.till_limit l ON l.tenant_id = t.tenant_id AND l.till_id = t.till_id
                  ORDER BY t.branch_code, t.till_code
                 """)
-            .query((rs, i) -> new TillView(rs.getString("till_code"), rs.getString("branch_code"), rs.getString("currency"),
-                    rs.getBoolean("active"), rs.getString("teller"), rs.getString("status")))
+            .query((rs, i) -> {
+                BigDecimal cash = rs.getBigDecimal("cash");
+                BigDecimal max = rs.getBigDecimal("max_cash");
+                return new TillView(rs.getString("till_code"), rs.getString("branch_code"), rs.getString("currency"),
+                        rs.getBoolean("active"), rs.getString("teller"), rs.getString("status"), plain(cash),
+                        max == null ? null : plain(max), over(cash, max), rs.getString("updated_by"),
+                        rs.getObject("updated_at", OffsetDateTime.class));
+            })
             .list();
+    }
+
+    /** Notes and coins in circulation for a currency, largest first. */
+    @Transactional(readOnly = true)
+    public List<Denomination> denominations(UUID tenantId, String currency) {
+        session.bind(tenantId);
+        return jdbc.sql("SELECT currency, value, kind FROM savings.denomination WHERE currency = :c AND active ORDER BY value DESC")
+            .param("c", currency == null ? "" : currency.strip().toUpperCase())
+            .query((rs, i) -> new Denomination(rs.getString(1), face(rs.getBigDecimal(2)), rs.getString(3))).list();
+    }
+
+    /** A supervisor sets the most cash a till may be filled to from the vault. */
+    @Transactional
+    public TillView setLimit(UUID tenantId, String tillCode, BigDecimal maxCash, String actor) {
+        session.bind(tenantId);
+        record Till(UUID id, String currency) { }
+        Till t = jdbc.sql("SELECT till_id, currency FROM savings.till WHERE till_code = :c").param("c", tillCode.strip())
+            .query((rs, i) -> new Till(rs.getObject(1, UUID.class), rs.getString(2))).optional()
+            .orElseThrow(() -> new NotFoundException("till " + tillCode + " not found"));
+        Money limit = money(maxCash, Currency.getInstance(t.currency()));
+        if (!limit.isPositive()) {
+            throw new IllegalArgumentException("the limit must be more than zero");
+        }
+        jdbc.sql("""
+                INSERT INTO savings.till_limit (tenant_id, till_id, max_cash, updated_by) VALUES (tenancy.current_tenant(), :t, :m, :a)
+                ON CONFLICT (tenant_id, till_id) DO UPDATE SET max_cash = EXCLUDED.max_cash, updated_by = EXCLUDED.updated_by
+                """).param("t", t.id()).param("m", limit.amount()).param("a", actor).update();
+        outbox.record(tenantId, "TillLimitSet", "till", t.id().toString(),
+                "{\"tillCode\":\"%s\",\"maxCash\":\"%s\",\"setBy\":\"%s\"}".formatted(tillCode.strip(), plain(limit.amount()), actor),
+                "till-limit:" + t.id() + ":" + UUID.randomUUID());
+        return tills(tenantId).stream().filter(v -> v.tillCode().equals(tillCode.strip())).findFirst().orElseThrow();
     }
 
     @Transactional
@@ -163,6 +213,9 @@ public class TillService {
         if (direction == Direction.TILL_TO_VAULT && tillCash(s.glCash()).compareTo(amount.amount()) < 0) {
             throw new IllegalArgumentException("the till holds only " + plain(tillCash(s.glCash())));
         }
+        if (direction == Direction.VAULT_TO_TILL) {
+            checkLimit(s, amount.amount(), true);
+        }
         UUID id = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO savings.cash_transfer (tenant_id, transfer_id, idempotency_key, session_id, direction, amount,
@@ -211,6 +264,9 @@ public class TillService {
         if (t.direction() == Direction.TILL_TO_VAULT && tillCash(s.glCash()).compareTo(amount.amount()) < 0) {
             throw new IllegalArgumentException("the till holds only " + plain(tillCash(s.glCash())));
         }
+        if (t.direction() == Direction.VAULT_TO_TILL) {
+            checkLimit(s, amount.amount(), false);
+        }
         String vault = vaultGl(s.branch(), s.currency());
         UUID entry = post(s, "cash-transfer:" + transferId, t.direction() == Direction.VAULT_TO_TILL
                 ? List.of(JournalLine.debit(s.glCash(), amount, s.branch()), JournalLine.credit(vault, amount, s.branch()))
@@ -227,6 +283,15 @@ public class TillService {
     /** Teller's closing count. Balanced: closed at once. Otherwise waits for a supervisor. */
     @Transactional
     public TillSessionView close(UUID tenantId, UUID sessionId, BigDecimal countedValue, String actor) {
+        return close(tenantId, sessionId, countedValue, null, actor);
+    }
+
+    /**
+     * Teller's closing count, as a total, note by note, or both (they must agree). Balanced: closed at once.
+     * Otherwise waits for a supervisor.
+     */
+    @Transactional
+    public TillSessionView close(UUID tenantId, UUID sessionId, BigDecimal countedValue, List<CountLine> lines, String actor) {
         session.bind(tenantId);
         Session s = lock(sessionId);
         if (!s.teller().equals(actor)) {
@@ -235,7 +300,47 @@ public class TillService {
         if (!"OPEN".equals(s.status())) {
             throw new ConflictException("till session is " + s.status());
         }
-        Money counted = money(countedValue, Currency.getInstance(s.currency()));
+        BigDecimal total = null;
+        if (lines != null && !lines.isEmpty()) {
+            Set<BigDecimal> known = new HashSet<>(jdbc.sql("SELECT value FROM savings.denomination WHERE currency = :c AND active")
+                .param("c", s.currency()).query(BigDecimal.class).list().stream().map(BigDecimal::stripTrailingZeros).toList());
+            Set<BigDecimal> seen = new HashSet<>();
+            total = BigDecimal.ZERO;
+            for (CountLine l : lines) {
+                BigDecimal value;
+                try {
+                    value = new BigDecimal(l.denomination().strip()).stripTrailingZeros();
+                } catch (RuntimeException e) {
+                    throw new IllegalArgumentException("denomination '" + l.denomination() + "' is not a number");
+                }
+                if (!known.contains(value)) {
+                    throw new IllegalArgumentException(face(value) + " is not a " + s.currency() + " note or coin in circulation");
+                }
+                if (!seen.add(value)) {
+                    throw new IllegalArgumentException(face(value) + " is listed twice");
+                }
+                if (l.quantity() < 0 || l.quantity() > 1_000_000) {
+                    throw new IllegalArgumentException("the number of " + face(value) + " must be 0 to 1,000,000");
+                }
+                total = total.add(value.multiply(BigDecimal.valueOf(l.quantity())));
+            }
+            if (countedValue != null && countedValue.compareTo(total) != 0) {
+                throw new IllegalArgumentException("the notes and coins add up to " + plain(total) + ", not " + plain(countedValue));
+            }
+        } else if (countedValue == null) {
+            throw new IllegalArgumentException("give the counted cash, note by note or as a total");
+        }
+        Money counted = money(total != null ? total : countedValue, Currency.getInstance(s.currency()));
+        if (total != null) {
+            int next = jdbc.sql("SELECT count_no + 1 FROM savings.till_session WHERE session_id = :id").param("id", sessionId)
+                .query(Integer.class).single();
+            for (CountLine l : lines) {
+                jdbc.sql("INSERT INTO savings.till_count_line (tenant_id, session_id, count_no, denomination, quantity) "
+                        + "VALUES (tenancy.current_tenant(), :s, :n, :d, :q)")
+                    .param("s", sessionId).param("n", next).param("d", new BigDecimal(l.denomination().strip()))
+                    .param("q", l.quantity()).update();
+            }
+        }
         BigDecimal expected = tillCash(s.glCash());
         boolean balanced = counted.amount().compareTo(expected) == 0;
         jdbc.sql("""
@@ -369,10 +474,19 @@ public class TillService {
             .param("id", sessionId).query(Integer.class).single();
         int pendingTransfers = jdbc.sql("SELECT count(*) FROM savings.cash_transfer WHERE session_id = :id AND status = 'PENDING'")
             .param("id", sessionId).query(Integer.class).single();
+        BigDecimal max = limitOf(s.tillId());
+        BigDecimal cash = tillCash(s.glCash());
+        int countNo = jdbc.sql("SELECT count_no FROM savings.till_session WHERE session_id = :id").param("id", sessionId)
+            .query(Integer.class).single();
+        List<CountLine> countLines = jdbc.sql("""
+                SELECT denomination, quantity FROM savings.till_count_line WHERE session_id = :id AND count_no = :n
+                 ORDER BY denomination DESC
+                """).param("id", sessionId).param("n", countNo)
+            .query((rs, i) -> new CountLine(face(rs.getBigDecimal(1)), rs.getInt(2))).list();
         return new TillSessionView(s.id(), s.tillCode(), s.branch(), s.currency(), s.teller(), x.date(), s.status(),
-                x.openedAt(), plain(tillCash(s.glCash())), s.counted() == null ? null : plain(s.counted()),
+                x.openedAt(), plain(cash), s.counted() == null ? null : plain(s.counted()),
                 s.counted() == null ? null : plain(s.counted().subtract(s.expected())), pendingTxns, pendingTransfers,
-                x.approvedBy(), x.reason());
+                x.approvedBy(), x.reason(), max == null ? null : plain(max), over(cash, max), countNo, countLines);
     }
 
     private CashTransferView transfer(UUID id, boolean replayed) {
@@ -391,6 +505,42 @@ public class TillService {
                     rs.getString("status"), rs.getString("requested_by"), rs.getObject("requested_at", OffsetDateTime.class),
                     rs.getString("decided_by"), rs.getString("decision_reason"), replayed))
             .single();
+    }
+
+    private BigDecimal limitOf(UUID tillId) {
+        return jdbc.sql("SELECT max_cash FROM savings.till_limit WHERE till_id = :t").param("t", tillId).query(BigDecimal.class)
+            .optional().orElse(null);
+    }
+
+    /**
+     * The vault may not fill the till above its limit. When asking, transfers from the vault still waiting count too;
+     * when approving, only this one is added to what the till holds.
+     */
+    private void checkLimit(Session s, BigDecimal amount, boolean includePending) {
+        BigDecimal max = limitOf(s.tillId());
+        if (max == null) {
+            return;
+        }
+        BigDecimal pending = includePending
+            ? jdbc.sql("SELECT COALESCE(sum(amount), 0) FROM savings.cash_transfer WHERE session_id = :s AND status = 'PENDING' "
+                    + "AND direction = 'VAULT_TO_TILL'").param("s", s.id()).query(BigDecimal.class).single()
+            : BigDecimal.ZERO;
+        BigDecimal after = tillCash(s.glCash()).add(pending).add(amount);
+        if (after.compareTo(max) > 0) {
+            throw new IllegalArgumentException("till " + s.tillCode() + " may be filled to at most " + plain(max)
+                    + " from the vault; with this transfer it would hold " + plain(after));
+        }
+    }
+
+    /** How far cash is above the limit, or null when within it or there is no limit. */
+    private static String over(BigDecimal cash, BigDecimal max) {
+        return max == null || cash.compareTo(max) <= 0 ? null : plain(cash.subtract(max));
+    }
+
+    /** A note or coin's face value without trailing zeros: 1000, 0.5. */
+    private static String face(BigDecimal value) {
+        BigDecimal v = value.stripTrailingZeros();
+        return (v.scale() < 0 ? v.setScale(0) : v).toPlainString();
     }
 
     private static void requireReason(String reason, String message) {
