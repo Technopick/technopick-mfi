@@ -286,5 +286,6 @@ DO $$ DECLARE e uuid := gen_random_uuid(); BEGIN
 END $$;
 SQL
 PGPASSWORD="$APP_PW" psql -h "${MFI_APP_HOST:-${PGHOST:-localhost}}" -U mfi_app -d "$DB" -f "$HERE/till_limits_test.sql"
+PGPASSWORD="$APP_PW" psql -h "${MFI_APP_HOST:-${PGHOST:-localhost}}" -U mfi_app -d "$DB" -f "$HERE/vault_counts_test.sql"
 
 echo "== done"
