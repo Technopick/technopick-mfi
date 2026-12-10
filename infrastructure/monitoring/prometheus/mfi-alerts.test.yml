@@ -198,3 +198,94 @@ tests:
             exp_annotations:
               summary: "Windows server win-1 is not answering monitoring"
               runbook: docs/operations/runbooks/windows-server.md#monitoring
+
+  # Point-in-time recovery: archiving fails at minute 20 (the failure is newer than the last success).
+  - interval: 1m
+    input_series:
+      - series: 'mfi_wal_archive_last_success_timestamp_seconds{job="windows",instance="win-1"}'
+        values: '600x40'
+      - series: 'mfi_wal_archive_last_failure_timestamp_seconds{job="windows",instance="win-1"}'
+        values: '0x19 1800x20'
+      - series: 'mfi_wal_archive_ready_segments{job="windows",instance="win-1"}'
+        values: '0x19 1+1x20'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: MfiWalArchiveFailing
+        exp_alerts: []
+      - eval_time: 31m
+        alertname: MfiWalArchiveFailing
+        exp_alerts:
+          - exp_labels: {severity: critical, job: windows, instance: win-1}
+            exp_annotations:
+              summary: "WAL archiving is failing on win-1: new changes cannot be restored to a point in time, and pg_wal grows until the disk fills"
+              runbook: docs/operations/runbooks/windows-server.md#point-in-time-recovery
+      - eval_time: 31m
+        alertname: MfiWalArchiveBacklog
+        exp_alerts: []
+
+  # A backlog that lasts half an hour warns; archiving switched off is critical.
+  - interval: 1m
+    input_series:
+      - series: 'mfi_wal_archive_ready_segments{job="windows",instance="win-1"}'
+        values: '0x5 12x40'
+      - series: 'mfi_wal_archive_enabled{job="windows",instance="win-1"}'
+        values: '1x5 0x10'
+    alert_rule_test:
+      - eval_time: 36m
+        alertname: MfiWalArchiveBacklog
+        exp_alerts:
+          - exp_labels: {severity: warning, job: windows, instance: win-1}
+            exp_annotations:
+              summary: "12 WAL segments on win-1 are waiting to be archived"
+              runbook: docs/operations/runbooks/windows-server.md#point-in-time-recovery
+      - eval_time: 11m
+        alertname: MfiWalArchiveOff
+        exp_alerts:
+          - exp_labels: {severity: critical, job: windows, instance: win-1}
+            exp_annotations:
+              summary: "WAL archiving is off on win-1: point-in-time recovery has stopped"
+              runbook: docs/operations/runbooks/windows-server.md#point-in-time-recovery
+
+  # The check stops running; base backups stop; archiving on but no base backup ever.
+  - interval: 1m
+    input_series:
+      - series: 'mfi_wal_archive_check_timestamp_seconds{job="windows",instance="win-1"}'
+        values: '0+60x20 1200x60'
+      - series: 'mfi_basebackup_last_success_timestamp_seconds{job="windows",instance="win-1"}'
+        values: '3600x1700'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: MfiWalArchiveCheckMissing
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: MfiWalArchiveCheckMissing
+        exp_alerts:
+          - exp_labels: {severity: warning, job: windows, instance: win-1}
+            exp_annotations:
+              summary: "The WAL archive check on win-1 has not run for 30 minutes; archiving failures would go unseen"
+              runbook: docs/operations/runbooks/windows-server.md#point-in-time-recovery
+      - eval_time: 26h
+        alertname: MfiBaseBackupMissing
+        exp_alerts: []
+      - eval_time: 28h
+        alertname: MfiBaseBackupMissing
+        exp_alerts:
+          - exp_labels: {severity: critical, job: windows, instance: win-1}
+            exp_annotations:
+              summary: "No verified base backup on win-1 for over 26 hours: restores replay ever more WAL, and old base backups are not replaced"
+              runbook: docs/operations/runbooks/windows-server.md#point-in-time-recovery
+  - interval: 1m
+    input_series:
+      - series: 'mfi_wal_archive_enabled{job="windows",instance="win-1"}'
+        values: '1x1700'
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: MfiBaseBackupNeverReported
+        exp_alerts: []
+      - eval_time: 27h
+        alertname: MfiBaseBackupNeverReported
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "WAL archiving is on but no base backup has ever reported success: nothing can be restored to a point in time"
+              runbook: docs/operations/runbooks/windows-server.md#point-in-time-recovery

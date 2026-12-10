@@ -140,7 +140,7 @@ Check ($r.Code -eq 0 -and $r.Output -match 'archived after') 'archiving turned o
 Check ((Admin $db @('-c', "SELECT current_setting('archive_mode') || '/' || current_setting('archive_library') || '/' || current_setting('archive_timeout')")) -eq 'on/basic_archive/1min') 'archive_mode on with basic_archive, segments closed after at most a minute'
 $role = Admin $db @('-c', @"
 SELECT rolreplication || '/' || rolsuper || '/' || rolbypassrls || '/' || pg_has_role('mfi_basebackup', 'pg_monitor', 'MEMBER')
-       || '/' || has_table_privilege('mfi_basebackup', 'ledger.journal_line', 'SELECT') || '/' || (rolpassword LIKE 'SCRAM-SHA-256$4096:%')
+       || '/' || has_table_privilege('mfi_basebackup', 'ledger.journal_line', 'SELECT') || '/' || (rolpassword LIKE 'SCRAM-SHA-256`$4096:%')
   FROM pg_authid WHERE rolname = 'mfi_basebackup'
 "@)
 Check ($role -eq 't/f/f/t/f/t') "mfi_basebackup: replication and pg_monitor only, no superuser, no table access, SCRAM password ($role)"

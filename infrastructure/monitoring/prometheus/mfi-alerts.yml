@@ -175,3 +175,57 @@ groups:
         annotations:
           summary: "Drive {{ $labels.volume }} on {{ $labels.instance }} has less than 5% free: the database or backups will stop"
           runbook: docs/operations/runbooks/windows-server.md#monitoring
+
+  # Point-in-time recovery on Windows (ADR-0052): Test-MfiWalArchive.ps1 (every 5 minutes) and
+  # Backup-MfiBaseBackup.ps1 (daily) report through windows_exporter's textfile collector.
+  - name: mfi-pitr
+    rules:
+      - alert: MfiWalArchiveFailing
+        expr: mfi_wal_archive_last_failure_timestamp_seconds > mfi_wal_archive_last_success_timestamp_seconds
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "WAL archiving is failing on {{ $labels.instance }}: new changes cannot be restored to a point in time, and pg_wal grows until the disk fills"
+          runbook: docs/operations/runbooks/windows-server.md#point-in-time-recovery
+      - alert: MfiWalArchiveOff
+        expr: mfi_wal_archive_enabled == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "WAL archiving is off on {{ $labels.instance }}: point-in-time recovery has stopped"
+          runbook: docs/operations/runbooks/windows-server.md#point-in-time-recovery
+      - alert: MfiWalArchiveBacklog
+        expr: mfi_wal_archive_ready_segments > 10
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} WAL segments on {{ $labels.instance }} are waiting to be archived"
+          runbook: docs/operations/runbooks/windows-server.md#point-in-time-recovery
+      - alert: MfiWalArchiveUnreadable
+        expr: mfi_wal_archive_up == 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "The WAL archive check on {{ $labels.instance }} cannot read PostgreSQL"
+          runbook: docs/operations/runbooks/windows-server.md#point-in-time-recovery
+      - alert: MfiWalArchiveCheckMissing
+        expr: time() - mfi_wal_archive_check_timestamp_seconds > 1800
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "The WAL archive check on {{ $labels.instance }} has not run for 30 minutes; archiving failures would go unseen"
+          runbook: docs/operations/runbooks/windows-server.md#point-in-time-recovery
+      - alert: MfiBaseBackupMissing
+        expr: time() - mfi_basebackup_last_success_timestamp_seconds > 26 * 3600
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "No verified base backup on {{ $labels.instance }} for over 26 hours: restores replay ever more WAL, and old base backups are not replaced"
+          runbook: docs/operations/runbooks/windows-server.md#point-in-time-recovery
+      - alert: MfiBaseBackupNeverReported
+        expr: absent(mfi_basebackup_last_success_timestamp_seconds) and on() (count(mfi_wal_archive_enabled == 1) > 0)
+        for: 26h
+        labels: {severity: critical}
+        annotations:
+          summary: "WAL archiving is on but no base backup has ever reported success: nothing can be restored to a point in time"
+          runbook: docs/operations/runbooks/windows-server.md#point-in-time-recovery
