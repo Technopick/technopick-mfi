@@ -173,10 +173,15 @@ test("a teller day: till, deposit, approved withdrawal, vault transfer and closi
   await expect(teller.getByRole("status")).toContainText("Count differs by -100.00");
 
   await supervisor.goto("/teller");
-  const count = supervisor.getByRole("row", { name: /NBO01-T1/ });
+  const count = supervisor.getByRole("region", { name: "Till counts with a difference" }).getByRole("row", { name: /NBO01-T1/ });
   await count.getByLabel("Note for till NBO01-T1").fill("Shortage of 100 accepted; teller notified");
   await count.getByRole("button", { name: "Accept difference" }).click();
   await expect(count).toHaveCount(0);
+  // The supervisor sees the till's cash against its limit and sets one.
+  const limits = supervisor.getByRole("region", { name: "Till cash and limits" });
+  await limits.getByLabel("New limit for NBO01-T1").fill("100000");
+  await limits.getByRole("row", { name: /NBO01-T1/ }).getByRole("button", { name: "Set limit" }).click();
+  await expect(supervisor.getByText("Limit of NBO01-T1 set to 100,000.00.")).toBeVisible();
   await teller.goto("/teller");
   await expect(teller.getByRole("button", { name: "Open till" })).toBeVisible();
 

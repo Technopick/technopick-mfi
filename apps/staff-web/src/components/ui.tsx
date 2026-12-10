@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import type { Problem } from "../api/client";
 import { formatMoney } from "../money";
 
@@ -23,10 +23,11 @@ export function Status({ value }: { value: string | null | undefined }) {
 }
 
 export function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
+  const id = useId();
   return (
-    <section className="card">
+    <section className="card" aria-labelledby={id}>
       <header className="card-head">
-        <h2>{title}</h2>
+        <h2 id={id}>{title}</h2>
         {actions}
       </header>
       {children}
