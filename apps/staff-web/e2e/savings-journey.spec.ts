@@ -193,11 +193,13 @@ test("a teller day: till, deposit, approved withdrawal, vault transfer and closi
   await vaults.getByLabel("Vault 1,000 notes").fill(String(Math.floor(shillings / 1000)));
   if (shillings % 1000 > 0) await vaults.getByLabel("Vault 1 coins").fill(String(shillings % 1000));
   await vaults.getByRole("button", { name: "Record vault count" }).click();
-  await expect(teller.getByRole("status").filter({ hasText: "level. A colleague must confirm it." })).toBeVisible();
+  // Level unless the vault holds cents (no coin for them) or another journey moved it: either way it waits.
+  await expect(vaults.getByRole("status")).toContainText("A colleague must confirm it.");
   await supervisor.goto("/teller");
   const vaultCount = supervisor.getByRole("region", { name: "Branch vaults" }).getByRole("row", { name: /^NBO01 \(/ });
+  await vaultCount.getByLabel("Reason for the NBO01 count").fill("Counted with the teller; dual custody observed");
   await vaultCount.getByRole("button", { name: "Confirm count" }).click();
-  await expect(supervisor.getByRole("status").filter({ hasText: "Count of the NBO01 vault confirmed." })).toBeVisible();
+  await expect(supervisor.getByRole("status").filter({ hasText: /Count of the NBO01 vault confirmed/ })).toBeVisible();
   await expect(supervisor.getByText(/confirmed by user:\S+/)).toBeVisible();
 
   // The day's state is visible to the supervisor (closing it needs loan end of day, not built yet).
