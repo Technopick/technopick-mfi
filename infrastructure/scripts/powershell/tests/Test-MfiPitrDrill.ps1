@@ -92,7 +92,7 @@ function Wait-Archived {
     }
     throw "segment $seg not archived within 120 s"
 }
-function Get-Bases { return @(Get-ChildItem -LiteralPath $bases -Directory | Where-Object { $_.Name -match '^base-[0-9]{8}T[0-9]{6}Z$' } | Sort-Object Name) }
+function Get-Bases { return ,@(Get-ChildItem -LiteralPath $bases -Directory | Where-Object { $_.Name -match '^base-[0-9]{8}T[0-9]{6}Z$' } | Sort-Object Name) }
 
 Write-Host '== throwaway database: migrations and TEST-ONLY data (500 savings accounts, 200 loans, audit trail)'
 AdminSql 'postgres' @"
