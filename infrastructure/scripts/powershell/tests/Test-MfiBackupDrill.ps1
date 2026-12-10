@@ -188,6 +188,14 @@ Write-Host '== the nightly task, run as SYSTEM'
 $env:MFI_HOME = Join-Path $work 'mfi-home'
 foreach ($d in @('', 'config', 'logs')) { New-Item -ItemType Directory -Path (Join-Path $env:MFI_HOME $d) -Force | Out-Null }
 [System.IO.File]::WriteAllText((Join-Path $env:MFI_HOME 'config\backup.pgpass'), "localhost:5432:${src}:mfi_backup:$backupPw`n", $utf8)
+# the password file itself, read by libpq as this user before the task reads it as SYSTEM
+$savedPw = $env:PGPASSWORD
+Remove-Item Env:\PGPASSWORD
+$env:PGPASSFILE = Join-Path $env:MFI_HOME 'config\backup.pgpass'
+$r = Invoke-MfiNative $psqlExe @('-X', '-A', '-t', '-w', '-h', 'localhost', '-p', '5432', '-U', 'mfi_backup', '-d', $src, '-c', 'SELECT current_user')
+Check ($r.Code -eq 0 -and $r.StdOut.Trim() -eq 'mfi_backup') "the password file lets mfi_backup in ($($r.Output.Trim()))"
+Remove-Item Env:\PGPASSFILE
+$env:PGPASSWORD = $savedPw
 $taskDir = Join-Path $work 'task-backups'
 $taskMetrics = Join-Path $work 'task.prom'
 $r = Invoke-Step 'Register-MfiBackupTask.ps1' @('-BackupDir', $taskDir, '-At', '03:00', '-KeepDays', '7', '-PgBin', $env:PGBIN,

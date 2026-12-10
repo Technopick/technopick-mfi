@@ -62,6 +62,9 @@ try {
     New-Item -ItemType Directory -Path $work -Force | Out-Null
     Write-MfiLog "backup of $db on $(if ($env:PGHOST) { $env:PGHOST } else { 'localhost' }) into $($env:MFI_BACKUP_DIR)\$name"
 
+    $passNote = if ($env:PGPASSWORD) { 'password from the environment' } elseif ($env:PGPASSFILE) {
+        "password file $($env:PGPASSFILE)$(if (-not (Test-Path -LiteralPath $env:PGPASSFILE)) { ' (MISSING)' })" } else { 'default password file' }
+    Write-MfiLog "connecting as $(if ($env:PGUSER) { $env:PGUSER } else { $env:USERNAME }), $passNote"
     Write-MfiLog 'roles (no passwords)'
     $r = Invoke-MfiNative (Join-Path $bin 'pg_dumpall.exe') @('--roles-only', '--no-role-passwords', '-l', $db, '-f', (Join-Path $work 'roles.sql'))
     if ($r.Code -ne 0) { throw "pg_dumpall: $($r.Output)" }
