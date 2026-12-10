@@ -55,8 +55,10 @@ if ! $verify_only; then
   missing=0
   while IFS= read -r role; do
     if [[ "$(psql -X -A -t -d postgres -c "SELECT count(*) FROM pg_roles WHERE rolname = '$role'")" == "0" ]]; then
+      # the restoring administrator grants the memberships: the original grantor (GRANTED BY, PostgreSQL 16+)
+      # may be a superuser this server does not have
       grep -E "^(CREATE|ALTER) ROLE $role[ ;]|^GRANT [a-z_0-9]+ TO $role[ ;]" "$backup/roles.sql" \
-        | psql -X -q -v ON_ERROR_STOP=1 -d postgres
+        | sed -E 's/ GRANTED BY [^ ;]+//' | psql -X -q -v ON_ERROR_STOP=1 -d postgres
       log "created role $role (no password)"
       missing=$((missing + 1))
     fi

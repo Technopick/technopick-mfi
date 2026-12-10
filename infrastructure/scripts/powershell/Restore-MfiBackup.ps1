@@ -69,7 +69,9 @@ try {
             $role = $Matches[1]
             if ((Psql 'postgres' @('-c', "SELECT count(*) FROM pg_roles WHERE rolname = '$role'")).Trim() -eq '0') {
                 $pattern = '^(CREATE|ALTER) ROLE ' + $role + '[ ;]|^GRANT [a-z_0-9]+ TO ' + $role + '[ ;]'
-                $stmts = @($roles | Where-Object { $_ -match $pattern })
+                # the restoring administrator grants the memberships: the original grantor (GRANTED BY, PostgreSQL
+                # 16+) may be a superuser this server does not have
+                $stmts = @($roles | Where-Object { $_ -match $pattern } | ForEach-Object { $_ -replace ' GRANTED BY [^ ;]+', '' })
                 $file = Join-Path $work "role-$role.sql"
                 [System.IO.File]::WriteAllText($file, (($stmts -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
                 Psql 'postgres' @('-f', $file) | Out-Null
