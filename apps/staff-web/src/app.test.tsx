@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { ApiError, createApi } from "./api/client";
 import { sessionFromToken } from "./auth/session";
 import { loadConfig } from "./config";
-import { formatAmount, formatMoney, isAmount } from "./money";
+import { formatAmount, formatMoney, fromCents, isAmount, toCents } from "./money";
 import { fakeApi, renderAt, session } from "./test-utils";
 
 function jwt(payload: object): string {
@@ -45,6 +45,11 @@ describe("money", () => {
     expect(formatMoney("98000.00")).toBe("KES 98,000.00");
     expect(formatAmount("-12345.5")).toBe("-12,345.50"); // a deficit
     expect(formatAmount("--1")).toBe("--1");
+    expect(toCents("1000")).toBe(100000n);
+    expect(toCents("0.5")).toBe(50n);
+    expect(toCents("1.005")).toBeNull();
+    expect(fromCents(5490000n)).toBe("54900.00");
+    expect(fromCents(-5n)).toBe("-0.05");
   });
   it("accepts only plain amounts with at most two decimals", () => {
     expect(isAmount("50000")).toBe(true);
@@ -224,7 +229,8 @@ describe("screens", () => {
   it("lets a teller open a till, ask the vault for cash and count out with a difference", async () => {
     let state: "none" | "open" | "closing" = "none";
     const open = { sessionId: "s-1", tillCode: "NBO01-T1", branchCode: "NBO01", currency: "KES", teller: "user:teller-1",
-      businessDate: "2026-11-19", status: "OPEN", expectedCash: "50000.00", pendingTransactions: 0, pendingTransfers: 0 };
+      businessDate: "2026-11-19", status: "OPEN", expectedCash: "50000.00", pendingTransactions: 0, pendingTransfers: 0,
+      maxCash: "40000.00", overLimitBy: "10000.00" };
     const { api, calls } = fakeApi({
       "GET /api/v1/savings/teller/transactions": () => [],
       "GET /api/v1/savings/till-sessions/mine": () => {
@@ -237,6 +243,8 @@ describe("screens", () => {
       "POST /api/v1/savings/till-sessions/s-1/transfers": (body) => ({ ...(body as object), transferId: "x-1", currency: "KES",
         status: "PENDING", amount: "50000.00" }),
       "POST /api/v1/savings/till-sessions/s-1/close": () => { state = "closing"; return { ...open, status: "CLOSING", variance: "-100.00" }; },
+      "GET /api/v1/savings/denominations?currency=KES": () => ["1000", "500", "200", "100", "50"].map((v) => ({ currency: "KES", value: v, kind: "NOTE" }))
+        .concat(["20", "10", "5", "1"].map((v) => ({ currency: "KES", value: v, kind: "COIN" }))),
     });
     renderAt("/teller", session("teller-1", "TELLER"), api);
     const till = await screen.findByLabelText("Till");
@@ -249,16 +257,59 @@ describe("screens", () => {
     expect(await screen.findByText(/waiting for a supervisor/)).toBeTruthy();
     const transfer = calls.find((c) => c.path.endsWith("/transfers"));
     expect(transfer?.body).toMatchObject({ direction: "VAULT_TO_TILL", amount: "50000" });
-    await userEvent.type(screen.getByLabelText("Counted cash"), "49900");
+    expect(screen.getByRole("alert").textContent).toContain("10,000.00 more than its limit of 40,000.00");
+    await userEvent.type(await screen.findByLabelText("1,000 notes"), "49");
+    await userEvent.type(screen.getByLabelText("500 notes"), "1");
+    await userEvent.type(screen.getByLabelText("100 notes"), "4");
+    await userEvent.type(screen.getByLabelText("20 coins"), "x");
+    expect((screen.getByRole("button", { name: "Count and close till" }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.clear(screen.getByLabelText("20 coins"));
+    expect(screen.getByLabelText("Counted cash total").textContent).toBe("49,900.00");
     await userEvent.click(screen.getByRole("button", { name: "Count and close till" }));
     expect(await screen.findByText(/Count differs by -100.00/)).toBeTruthy();
-    expect(calls.find((c) => c.path.endsWith("/close"))?.body).toEqual({ countedAmount: "49900" });
+    expect(calls.find((c) => c.path.endsWith("/close"))?.body).toEqual({ countedAmount: "49900.00", denominations: [
+      { denomination: "1000", quantity: 49 }, { denomination: "500", quantity: 1 }, { denomination: "100", quantity: 4 }] });
     // While a supervisor decides, the teller can neither transfer nor count again.
     await waitFor(() => expect(screen.queryByRole("button", { name: "Count and close till" })).toBeNull());
   });
 
+  it("lets a supervisor see every till against its limit and set one", async () => {
+    const till = (max?: string) => ({ tillCode: "NBO01-T1", branchCode: "NBO01", currency: "KES", active: true, openedBy: "user:teller-1",
+      cashHeld: "55000.00", maxCash: max, overLimitBy: max === "50000.00" ? "5000.00" : undefined, limitSetBy: max ? "user:sup-1" : undefined });
+    let limit: string | undefined = "50000.00";
+    const { api, calls } = fakeApi({
+      "GET /api/v1/savings/teller/transactions": () => [],
+      "GET /api/v1/savings/cash-transfers": () => [],
+      "GET /api/v1/savings/till-sessions/closing": () => [],
+      "GET /api/v1/savings/tills": () => [till(limit)],
+      "PUT /api/v1/savings/tills/NBO01-T1/limit": () => { limit = "60000.00"; return till(limit); },
+    });
+    renderAt("/teller", session("sup-1", "SUPERVISOR"), api);
+    expect(await screen.findByText("5,000.00")).toBeTruthy();
+    const input = screen.getByLabelText("New limit for NBO01-T1");
+    await userEvent.type(input, "0");
+    expect((screen.getByRole("button", { name: "Set limit" }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.clear(input);
+    await userEvent.type(input, "60000");
+    await userEvent.click(screen.getByRole("button", { name: "Set limit" }));
+    expect(await screen.findByText("Limit of NBO01-T1 set to 60,000.00.")).toBeTruthy();
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ maxCash: "60000" });
+
+    cleanup();
+    const bm = fakeApi({
+      "GET /api/v1/savings/teller/transactions": () => [],
+      "GET /api/v1/savings/cash-transfers": () => [],
+      "GET /api/v1/savings/till-sessions/closing": () => [],
+      "GET /api/v1/savings/tills": () => [till()],
+    });
+    renderAt("/teller", session("bm-1", "BRANCH_MANAGER"), bm.api);
+    expect(await screen.findByText("none")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Set limit" })).toBeNull();
+  });
+
   it("asks a supervisor for a note before accepting a till difference", async () => {
     const { api, calls } = fakeApi({
+      "GET /api/v1/savings/tills": () => [],
       "GET /api/v1/savings/teller/transactions": () => [],
       "GET /api/v1/savings/cash-transfers": () => [],
       "GET /api/v1/savings/till-sessions/closing": () => [{ sessionId: "s-9", tillCode: "NBO01-T2", teller: "user:teller-2",

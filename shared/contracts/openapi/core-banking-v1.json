@@ -938,6 +938,38 @@
         },
         "type": "object"
       },
+      "CountLine": {
+        "properties": {
+          "denomination": {
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CountedNote": {
+        "properties": {
+          "denomination": {
+            "minLength": 1,
+            "pattern": "^\\d{1,9}(\\.\\d{1,2})?$",
+            "type": "string"
+          },
+          "quantity": {
+            "format": "int32",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "denomination",
+          "quantity"
+        ],
+        "type": "object"
+      },
       "CreateRequest": {
         "properties": {
           "amount": {
@@ -1264,6 +1296,20 @@
             "type": "string"
           },
           "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Denomination": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "value": {
             "type": "string"
           }
         },
@@ -7103,13 +7149,30 @@
       "TillCount": {
         "properties": {
           "countedAmount": {
+            "pattern": "^\\d{1,15}(\\.\\d{1,2})?$",
+            "type": "string"
+          },
+          "denominations": {
+            "items": {
+              "$ref": "#/components/schemas/CountedNote"
+            },
+            "maxItems": 30,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "TillLimitRequest": {
+        "properties": {
+          "maxCash": {
             "minLength": 1,
             "pattern": "^\\d{1,15}(\\.\\d{1,2})?$",
             "type": "string"
           }
         },
         "required": [
-          "countedAmount"
+          "maxCash"
         ],
         "type": "object"
       },
@@ -7135,6 +7198,16 @@
             "format": "date",
             "type": "string"
           },
+          "countLines": {
+            "items": {
+              "$ref": "#/components/schemas/CountLine"
+            },
+            "type": "array"
+          },
+          "countNo": {
+            "format": "int32",
+            "type": "integer"
+          },
           "countedAmount": {
             "type": "string"
           },
@@ -7144,8 +7217,14 @@
           "expectedCash": {
             "type": "string"
           },
+          "maxCash": {
+            "type": "string"
+          },
           "openedAt": {
             "format": "date-time",
+            "type": "string"
+          },
+          "overLimitBy": {
             "type": "string"
           },
           "pendingTransactions": {
@@ -7189,10 +7268,26 @@
           "branchCode": {
             "type": "string"
           },
+          "cashHeld": {
+            "type": "string"
+          },
           "currency": {
             "type": "string"
           },
+          "limitSetAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "limitSetBy": {
+            "type": "string"
+          },
+          "maxCash": {
+            "type": "string"
+          },
           "openedBy": {
+            "type": "string"
+          },
+          "overLimitBy": {
             "type": "string"
           },
           "sessionStatus": {
@@ -14347,6 +14442,41 @@
         ]
       }
     },
+    "/api/v1/savings/denominations": {
+      "get": {
+        "operationId": "Till_denominations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "default": "KES",
+              "pattern": "[A-Z]{3}",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Denomination"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "till-controller"
+        ]
+      }
+    },
     "/api/v1/savings/teller/transactions": {
       "get": {
         "operationId": "Teller_pending",
@@ -14728,6 +14858,48 @@
                     "$ref": "#/components/schemas/TillView"
                   },
                   "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "till-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/tills/{tillCode}/limit": {
+      "put": {
+        "operationId": "Till_setLimit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tillCode",
+            "required": true,
+            "schema": {
+              "maxLength": 24,
+              "minLength": 0,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TillLimitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TillView"
                 }
               }
             },

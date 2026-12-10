@@ -2820,6 +2820,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/savings/denominations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Till_denominations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/savings/teller/transactions": {
         parameters: {
             query?: never;
@@ -2989,6 +3005,22 @@ export interface paths {
         };
         get: operations["Till_tills"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/tills/{tillCode}/limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["Till_setLimit"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3502,6 +3534,16 @@ export interface components {
             holdId?: string;
             replayed?: boolean;
         };
+        CountLine: {
+            denomination?: string;
+            /** Format: int32 */
+            quantity?: number;
+        };
+        CountedNote: {
+            denomination: string;
+            /** Format: int32 */
+            quantity: number;
+        };
         CreateRequest: {
             amount: string;
             idempotencyKey: string;
@@ -3598,6 +3640,11 @@ export interface components {
             /** Format: uuid */
             resolutionId?: string;
             status?: string;
+        };
+        Denomination: {
+            currency?: string;
+            kind?: string;
+            value?: string;
         };
         DisbursementCreated: {
             amount?: string;
@@ -5577,7 +5624,11 @@ export interface components {
             tenantId: string;
         };
         TillCount: {
-            countedAmount: string;
+            countedAmount?: string;
+            denominations?: components["schemas"]["CountedNote"][];
+        };
+        TillLimitRequest: {
+            maxCash: string;
         };
         TillOpening: {
             tillCode: string;
@@ -5586,11 +5637,16 @@ export interface components {
             branchCode?: string;
             /** Format: date */
             businessDate?: string;
+            countLines?: components["schemas"]["CountLine"][];
+            /** Format: int32 */
+            countNo?: number;
             countedAmount?: string;
             currency?: string;
             expectedCash?: string;
+            maxCash?: string;
             /** Format: date-time */
             openedAt?: string;
+            overLimitBy?: string;
             /** Format: int32 */
             pendingTransactions?: number;
             /** Format: int32 */
@@ -5607,8 +5663,14 @@ export interface components {
         TillView: {
             active?: boolean;
             branchCode?: string;
+            cashHeld?: string;
             currency?: string;
+            /** Format: date-time */
+            limitSetAt?: string;
+            limitSetBy?: string;
+            maxCash?: string;
             openedBy?: string;
+            overLimitBy?: string;
             sessionStatus?: string;
             tillCode?: string;
         };
@@ -10417,6 +10479,28 @@ export interface operations {
             };
         };
     };
+    Till_denominations: {
+        parameters: {
+            query?: {
+                currency?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Denomination"][];
+                };
+            };
+        };
+    };
     Teller_pending: {
         parameters: {
             query?: never;
@@ -10697,6 +10781,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TillView"][];
+                };
+            };
+        };
+    };
+    Till_setLimit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tillCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TillLimitRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TillView"];
                 };
             };
         };

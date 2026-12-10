@@ -23,3 +23,17 @@ export function formatAmount(text: string | null | undefined): string {
 export function formatMoney(amount: string | null | undefined, currency = "KES"): string {
   return amount == null ? "" : `${currency} ${formatAmount(amount)}`;
 }
+
+/** A plain amount ("1000", "0.5") in cents, as an exact integer; null when it is not a plain amount. */
+export function toCents(text: string): bigint | null {
+  const m = AMOUNT.exec(text.trim());
+  if (!m) return null;
+  return BigInt(m[1] ?? "0") * 100n + BigInt((m[2] ?? "").padEnd(2, "0"));
+}
+
+/** Cents back to a plain amount with two decimals: 5490000n -> "54900.00". */
+export function fromCents(cents: bigint): string {
+  const neg = cents < 0n;
+  const a = neg ? -cents : cents;
+  return `${neg ? "-" : ""}${a / 100n}.${(a % 100n).toString().padStart(2, "0")}`;
+}

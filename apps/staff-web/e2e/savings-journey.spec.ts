@@ -164,7 +164,11 @@ test("a teller day: till, deposit, approved withdrawal, vault transfer and closi
   // 100,000 in, 60,000 out, 20,000 from the vault: 60,000 expected. The teller counts 59,900.
   await teller.goto("/teller");
   await expect(teller.getByText("KES 60,000.00")).toBeVisible();
-  await teller.getByLabel("Counted cash").fill("59900");
+  // counted note by note: 59 x 1,000 + 1 x 500 + 4 x 100
+  await teller.getByLabel("1,000 notes").fill("59");
+  await teller.getByLabel("500 notes").fill("1");
+  await teller.getByLabel("100 notes").fill("4");
+  await expect(teller.getByLabel("Counted cash total")).toHaveText("59,900.00");
   await teller.getByRole("button", { name: "Count and close till" }).click();
   await expect(teller.getByRole("status")).toContainText("Count differs by -100.00");
 

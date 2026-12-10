@@ -7,7 +7,7 @@ import { actorOf, hasAnyRole } from "../auth/session";
 import { Empty, Loading, Money, OwnItemNote, ProblemBox, Section, Status, when } from "../components/ui";
 import { useAction, useLoad } from "../hooks";
 import { formatMoney, isAmount } from "../money";
-import { MyTill, TillApprovals } from "./TillPanels";
+import { MyTill, TillApprovals, TillLimits } from "./TillPanels";
 
 type Account = Schemas["SavingsAccountView"];
 type Txn = Schemas["TellerTransactionView"];
@@ -237,6 +237,7 @@ export function TellerPage() {
         )}
       </Section>
       {canDecide && <TillApprovals />}
+      {canDecide && <TillLimits />}
     </>
   );
 }

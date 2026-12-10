@@ -127,9 +127,10 @@ public class TillService {
                 INSERT INTO savings.till_limit (tenant_id, till_id, max_cash, updated_by) VALUES (tenancy.current_tenant(), :t, :m, :a)
                 ON CONFLICT (tenant_id, till_id) DO UPDATE SET max_cash = EXCLUDED.max_cash, updated_by = EXCLUDED.updated_by
                 """).param("t", t.id()).param("m", limit.amount()).param("a", actor).update();
-        outbox.record(tenantId, "TillLimitSet", "till", t.id().toString(),
+        UUID change = UUID.randomUUID();   // one event per change (outbox event ids derive from the aggregate id)
+        outbox.record(tenantId, "TillLimitSet", "till_limit", t.id() + ":" + change,
                 "{\"tillCode\":\"%s\",\"maxCash\":\"%s\",\"setBy\":\"%s\"}".formatted(tillCode.strip(), plain(limit.amount()), actor),
-                "till-limit:" + t.id() + ":" + UUID.randomUUID());
+                "till-limit:" + t.id() + ":" + change);
         return tills(tenantId).stream().filter(v -> v.tillCode().equals(tillCode.strip())).findFirst().orElseThrow();
     }
 
