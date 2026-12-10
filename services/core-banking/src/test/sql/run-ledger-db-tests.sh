@@ -217,4 +217,45 @@ EX="$HERE/../../../../../infrastructure/migration/example-TEST-ONLY"
   echo "\\i $HERE/migration_test.sql"
 } | psql -v ON_ERROR_STOP=1 -d "$DB" -v manifest="$(cat "$EX/manifest.json")"
 
+echo "== year-end close tests (owner sets up TEST tenant C with two years of books, then mfi_app)"
+psql -v ON_ERROR_STOP=1 -q -d "$DB" <<'SQL'
+INSERT INTO tenancy.tenant (tenant_id, code, legal_name, licence_type, deposits_allowed, base_currency) VALUES
+ ('00000000-0000-0000-0000-0000000000c9', 'TEST-YE-C', 'TEST ONLY Sacco C (year-end close)', 'DEPOSIT_TAKING_SACCO', true, 'KES');
+INSERT INTO tenancy.branch (tenant_id, branch_code, name) VALUES
+ ('00000000-0000-0000-0000-0000000000c9', 'YE1', 'TEST branch 1'), ('00000000-0000-0000-0000-0000000000c9', 'YE2', 'TEST branch 2');
+INSERT INTO ledger.gl_account (tenant_id, account_code, name, account_class, currency, requires_subledger) VALUES
+ ('00000000-0000-0000-0000-0000000000c9', '1001-YE-CASH', 'TEST cash', 'ASSET', 'KES', false),
+ ('00000000-0000-0000-0000-0000000000c9', '3100-YE-RETAINED', 'TEST retained earnings', 'EQUITY', 'KES', false),
+ ('00000000-0000-0000-0000-0000000000c9', '3400-YE-USD', 'TEST USD reserve', 'EQUITY', 'USD', false),
+ ('00000000-0000-0000-0000-0000000000c9', '3900-YE-CONTROL', 'TEST equity with a subledger', 'EQUITY', 'KES', true),
+ ('00000000-0000-0000-0000-0000000000c9', '4100-YE-INTEREST', 'TEST interest income', 'INCOME', 'KES', false),
+ ('00000000-0000-0000-0000-0000000000c9', '4200-YE-FEES', 'TEST fee income', 'INCOME', 'KES', false),
+ ('00000000-0000-0000-0000-0000000000c9', '5100-YE-STAFF', 'TEST staff costs', 'EXPENSE', 'KES', false);
+INSERT INTO ledger.accounting_period (tenant_id, period_id, start_date, end_date)
+SELECT '00000000-0000-0000-0000-0000000000c9', to_char(m, 'YYYY-MM'), m::date, (m + interval '1 month - 1 day')::date
+  FROM generate_series(date '2025-12-01', date '2027-01-01', interval '1 month') m ORDER BY m;
+CREATE FUNCTION pg_temp.ye_post(p_date date, p_key text, p_branch text, p_account text, p_side char, p_amount numeric) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE e uuid := gen_random_uuid();
+BEGIN
+  INSERT INTO ledger.journal_entry (tenant_id, entry_id, idempotency_key, business_date, source, correlation_id, actor)
+  VALUES ('00000000-0000-0000-0000-0000000000c9', e, p_key, p_date, 'TEST', p_key, 'test');
+  INSERT INTO ledger.journal_line (tenant_id, entry_id, line_no, account_code, side, amount, currency, branch_code) VALUES
+    ('00000000-0000-0000-0000-0000000000c9', e, 1, p_account, p_side, p_amount, 'KES', p_branch),
+    ('00000000-0000-0000-0000-0000000000c9', e, 2, '1001-YE-CASH', CASE p_side WHEN 'D' THEN 'C' ELSE 'D' END, p_amount, 'KES', p_branch);
+END $$;
+DO $$ BEGIN PERFORM pg_temp.ye_post('2025-12-15', 'ye-s1', 'YE1', '4100-YE-INTEREST', 'C', 1000),
+       pg_temp.ye_post('2025-12-15', 'ye-s2', 'YE1', '5100-YE-STAFF', 'D', 300),
+       pg_temp.ye_post('2026-06-10', 'ye-s3', 'YE1', '4100-YE-INTEREST', 'C', 5000),
+       pg_temp.ye_post('2026-06-10', 'ye-s4', 'YE1', '4200-YE-FEES', 'C', 700),
+       pg_temp.ye_post('2026-06-10', 'ye-s5', 'YE1', '5100-YE-STAFF', 'D', 2000),
+       pg_temp.ye_post('2026-06-10', 'ye-s6', 'YE2', '4100-YE-INTEREST', 'C', 1200),
+       pg_temp.ye_post('2026-12-20', 'ye-s7', 'YE2', '4200-YE-FEES', 'D', 50),
+       pg_temp.ye_post('2026-12-20', 'ye-s8', 'YE2', '5100-YE-STAFF', 'D', 1500); END $$;
+INSERT INTO tenancy.business_date (tenant_id, current_date_) VALUES ('00000000-0000-0000-0000-0000000000c9', '2027-01-02');
+UPDATE ledger.accounting_period SET status = 'CLOSED', closed_by = 'test'
+ WHERE tenant_id = '00000000-0000-0000-0000-0000000000c9' AND period_id BETWEEN '2025-12' AND '2026-11';
+SQL
+PGPASSWORD="$APP_PW" psql -h "${MFI_APP_HOST:-${PGHOST:-localhost}}" -U mfi_app -d "$DB" -f "$HERE/year_end_test.sql"
+
 echo "== done"

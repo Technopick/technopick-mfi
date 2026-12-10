@@ -17,9 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Income statement and balance sheet from the ledger (ADR-0026). Read-only and computed from
- * journal lines by business date. Until a year-end close exists, income less expenses since the
- * first posting appears on the balance sheet as "earnings not yet closed to equity", which is
- * what makes assets equal liabilities plus equity.
+ * journal lines by business date. Income less expenses not yet closed to retained earnings appears on
+ * the balance sheet as "earnings not yet closed to equity", which is what makes assets equal
+ * liabilities plus equity. The income statement leaves out year-end closing entries (ADR-0053): a
+ * year's statement shows what the year earned, not the transfer to retained earnings.
  */
 @Service
 public class FinancialStatementService {
@@ -69,6 +70,7 @@ public class FinancialStatementService {
                   JOIN ledger.journal_entry e ON e.tenant_id = l.tenant_id AND e.entry_id = l.entry_id
                   JOIN ledger.gl_account a ON a.tenant_id = l.tenant_id AND a.account_code = l.account_code
                  WHERE a.account_class IN ('INCOME', 'EXPENSE') AND e.business_date BETWEEN :from AND :to
+                   AND e.source <> 'YEAR_END'
                    AND (CAST(:b AS varchar) IS NULL OR l.branch_code = :b)
                  GROUP BY a.account_code, a.name, a.account_class, a.currency
                 HAVING sum(CASE l.side WHEN 'D' THEN l.amount ELSE -l.amount END) <> 0
