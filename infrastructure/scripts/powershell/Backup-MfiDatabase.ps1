@@ -36,6 +36,8 @@ param([string] $SettingsFile = '')
 if ($SettingsFile) {
     $settings = Read-MfiEnvFile $SettingsFile
     foreach ($k in $settings.Keys) { Set-Item -Path "Env:\$k" -Value ([string]$settings[$k]) }
+    # the settings' password file wins over any password the machine's environment happens to carry
+    if ($settings.Contains('PGPASSFILE') -and -not $settings.Contains('PGPASSWORD') -and $env:PGPASSWORD) { Remove-Item Env:\PGPASSWORD }
 }
 $transcript = $false
 if ($env:MFI_BACKUP_LOG_DIR) {
