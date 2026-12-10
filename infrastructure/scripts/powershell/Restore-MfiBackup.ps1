@@ -85,6 +85,7 @@ try {
             Write-MfiLog 'decrypting the dump'
             $gpg = if ($env:MFI_GPG_EXE) { $env:MFI_GPG_EXE } else { 'gpg.exe' }
             $dump = Join-Path $work 'mfi.dump'
+            if (Test-Path -LiteralPath $gpg) { Start-MfiGpgHelpers $gpg $(if ($env:GNUPGHOME) { $env:GNUPGHOME } else { '' }) }
             $r = Invoke-MfiNative $gpg @('--batch', '--quiet', '--output', $dump, '--decrypt', (Join-Path $Backup 'mfi.dump.gpg'))
             if ($r.Code -ne 0) { Fail "could not decrypt the dump: $($r.Output)"; exit 1 }
         }

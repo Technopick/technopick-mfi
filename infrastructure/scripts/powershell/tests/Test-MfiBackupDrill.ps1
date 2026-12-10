@@ -101,6 +101,7 @@ $env:GNUPGHOME = if (Test-Path $cygpath) { (Invoke-MfiNative $cygpath @('-u', $g
 # a parameter file: Windows PowerShell 5.1 drops empty arguments, so no --passphrase ''
 $keySpec = Join-Path $work 'key.txt'
 [System.IO.File]::WriteAllText($keySpec, "%no-protection`nKey-Type: RSA`nKey-Length: 3072`nSubkey-Type: RSA`nSubkey-Length: 3072`nSubkey-Usage: encrypt`nName-Real: MFI drill TEST-ONLY`nName-Email: drill@technopick.invalid`nExpire-Date: 0`n%commit`n", $utf8)
+Start-MfiGpgHelpers $env:MFI_GPG_EXE $env:GNUPGHOME
 $r = Invoke-MfiNative $env:MFI_GPG_EXE @('--batch', '--quiet', '--gen-key', $keySpec)
 Check ($r.Code -eq 0) "throwaway key generated $(if ($r.Code -ne 0) { $r.Output })"
 
@@ -196,6 +197,7 @@ if ($taskBackup.Count -eq 1) {
 Unregister-ScheduledTask -TaskPath '\Technopick\' -TaskName 'Technopick MFI backup' -Confirm:$false
 
 foreach ($d in @($dst, $dst2)) { Invoke-MfiNative $psqlExe @('-X', '-q', '-d', 'postgres', '-c', "DROP DATABASE IF EXISTS $d") | Out-Null }
+Stop-MfiGpgHelpers $env:MFI_GPG_EXE $env:GNUPGHOME
 Write-Host ''
 if ($script:failures -gt 0) { Write-Host "DRILL RESULT: $($script:failures) failure(s)"; exit 1 }
 Write-Host 'DRILL RESULT: all checks passed'

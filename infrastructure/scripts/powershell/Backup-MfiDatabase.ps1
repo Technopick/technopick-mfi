@@ -124,7 +124,13 @@ try {
         $a = @('--batch', '--yes', '--trust-model', 'always')
         if ($env:MFI_BACKUP_GPG_HOME) { $a += @('--homedir', $env:MFI_BACKUP_GPG_HOME) }
         $a += @('--recipient', $env:MFI_BACKUP_GPG_RECIPIENT, '--output', (Join-Path $work 'mfi.dump.gpg'), '--encrypt', (Join-Path $work 'mfi.dump'))
-        $r = Invoke-MfiNative $gpg $a
+        $gpgHome = if ($env:MFI_BACKUP_GPG_HOME) { $env:MFI_BACKUP_GPG_HOME } else { '' }
+        if (Test-Path -LiteralPath $gpg) { Start-MfiGpgHelpers $gpg $gpgHome }
+        try {
+            $r = Invoke-MfiNative $gpg $a
+        } finally {
+            if (Test-Path -LiteralPath $gpg) { Stop-MfiGpgHelpers $gpg $gpgHome }
+        }
         if ($r.Code -ne 0) { throw "gpg: $($r.Output)" }
         Remove-Item -LiteralPath (Join-Path $work 'mfi.dump')
         $encrypted = $true

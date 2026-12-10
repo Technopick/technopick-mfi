@@ -244,3 +244,27 @@ function Wait-MfiReady([string] $MfiHome, [string] $ServiceId, [int] $Timeout) {
     }
     return $false
 }
+
+# gpg starts helper programs (gpg-agent, keyboxd) that keep running after it ends. Started by gpg, they would
+# inherit the output pipe a script is reading and keep it open, so the script would wait for ever. Started
+# here first, through the Windows shell, they hold none of this script's handles; gpg then uses them.
+function Start-MfiGpgHelpers([string] $GpgExe, [string] $GpgHome = '') {
+    $gpgconf = Join-Path (Split-Path -Parent $GpgExe) 'gpgconf.exe'
+    if (-not (Test-Path -LiteralPath $gpgconf)) { return }
+    foreach ($helper in @('gpg-agent', 'keyboxd')) {
+        $a = @()
+        if ($GpgHome) { $a += @('--homedir', ('"' + $GpgHome + '"')) }
+        $a += @('--launch', $helper)
+        $p = Start-Process -FilePath $gpgconf -ArgumentList ($a -join ' ') -WindowStyle Hidden -PassThru
+        $p.WaitForExit(30000) | Out-Null   # gpgconf only; never waits for the helper it started
+    }
+}
+function Stop-MfiGpgHelpers([string] $GpgExe, [string] $GpgHome = '') {
+    $gpgconf = Join-Path (Split-Path -Parent $GpgExe) 'gpgconf.exe'
+    if (-not (Test-Path -LiteralPath $gpgconf)) { return }
+    $a = @()
+    if ($GpgHome) { $a += @('--homedir', ('"' + $GpgHome + '"')) }
+    $a += @('--kill', 'all')
+    $p = Start-Process -FilePath $gpgconf -ArgumentList ($a -join ' ') -WindowStyle Hidden -PassThru
+    $p.WaitForExit(30000) | Out-Null
+}
