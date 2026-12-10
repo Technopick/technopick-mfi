@@ -8,7 +8,7 @@
   a Linux job to restore with mfi-restore-verify.sh.
 
   Env: PGBIN PGHOST PGUSER PGPASSWORD   administrator of the TEST PostgreSQL on this machine
-       MFI_GPG_EXE                      gpg.exe (Gpg4win, as on the servers)
+       MFI_GPG_EXE                      gpg.exe (servers use Gpg4win; CI uses Git for Windows' gpg)
        MFI_DRILL_EXPORT                 folder for the backup the Linux job restores
 #>
 Set-StrictMode -Version Latest

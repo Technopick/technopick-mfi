@@ -342,16 +342,12 @@ jobs:
           Start-Service -Name $pg.Name
           & "$env:PGBIN\pg_isready.exe" -h localhost
           & "$env:PGBIN\psql.exe" -d template1 -c "CREATE EXTENSION IF NOT EXISTS btree_gist"
-      - name: Gpg4win (as on the servers)
-        shell: pwsh
-        run: |
-          choco install gpg4win -y --no-progress | Select-Object -Last 3
-          $gpg = Get-ChildItem 'C:\Program Files*\GnuPG\bin\gpg.exe' | Select-Object -First 1
-          & $gpg.FullName --version | Select-Object -First 1
-          "MFI_GPG_EXE=$($gpg.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Drill (back up, restore into a new database, prove damage is caught, nightly task as SYSTEM)
         shell: powershell
+        timeout-minutes: 25
         run: |
+          # the gpg that ships with Git for Windows (installing Gpg4win hangs on the CI machine)
+          $env:MFI_GPG_EXE = 'C:\Program Files\Git\usr\bin\gpg.exe'
           $env:MFI_DRILL_EXPORT = "$env:GITHUB_WORKSPACE\windows-backup"
           & .\infrastructure\scripts\powershell\tests\Test-MfiBackupDrill.ps1 *>&1 | Tee-Object -FilePath drill.txt
           if (-not (Select-String -Path drill.txt -Pattern 'DRILL RESULT: all checks passed' -Quiet)) { exit 1 }
