@@ -27,4 +27,4 @@
 
 ## Not built
 Recurring journals, reversing journals (auto-reverse next period), attachments and journal
-templates, year-end close (retained earnings), income statement and balance sheet layouts.
+templates, income statement and balance sheet layouts. Year-end close: ADR-0053.
