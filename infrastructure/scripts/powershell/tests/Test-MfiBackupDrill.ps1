@@ -8,7 +8,7 @@
   a Linux job to restore with mfi-restore-verify.sh.
 
   Env: PGBIN PGHOST PGUSER PGPASSWORD   administrator of the TEST PostgreSQL on this machine
-       MFI_GPG_EXE                      gpg.exe (Git for Windows ships one)
+       MFI_GPG_EXE                      gpg.exe (Gpg4win, as on the servers)
        MFI_DRILL_EXPORT                 folder for the backup the Linux job restores
 #>
 Set-StrictMode -Version Latest
@@ -20,7 +20,8 @@ $migrations = Join-Path $repo 'services\core-banking\src\main\resources\db\migra
 $seedFile = Join-Path $repo 'services\core-banking\src\test\resources\perf\perf-seed-TEST-ONLY.sql'
 $T = '00000000-0000-0000-0000-0000000000c3'
 $src = 'mfi_drill_src'; $dst = 'mfi_drill_dst'; $dst2 = 'mfi_drill_dst2'
-$work = Join-Path ([System.IO.Path]::GetTempPath()) ('mfi-drill-' + [guid]::NewGuid().ToString('N'))
+# a short path: gpg's helpers keep their sockets in the key folder
+$work = Join-Path $env:SystemDrive ('mfi-drill-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $work | Out-Null
 $env:MFI_PG_BIN = $env:PGBIN
 $env:PGCLIENTENCODING = 'UTF8'
