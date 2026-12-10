@@ -77,7 +77,7 @@ foreach ($pair in @(@($ArchiveDir, $dataDir), @($BaseBackupDir, $dataDir), @($Ar
     if ($a -eq $b -or $a.StartsWith("$b\") -or $b.StartsWith("$a\")) { throw "$($pair[0]) and $($pair[1]) must be separate folders, neither inside the other" }
 }
 if ((Norm $ArchiveDir).Substring(0, 2) -eq (Norm $dataDir).Substring(0, 2)) {
-    Write-MfiLog "WARNING: the archive is on the same drive as the database ($((Norm $dataDir).Substring(0, 2))); a failed disk would take both. Use another disk, and copy the archive off the server (runbook)."
+    Write-MfiLog "WARNING: the archive is on the same drive as the database ($($dataDir.Substring(0, 2).ToUpperInvariant())); a failed disk would take both. Use another disk, and copy the archive off the server (runbook)."
 }
 
 # the Windows service and the account the archiver runs as
@@ -186,7 +186,12 @@ Q "ALTER SYSTEM SET archive_timeout = '${ArchiveTimeoutSeconds}s'" | Out-Null
 Q "ALTER SYSTEM SET archive_mode = 'on'" | Out-Null
 Q 'SELECT pg_reload_conf()' | Out-Null
 Start-Sleep -Seconds 2
-$pending = Q "SELECT string_agg(name, ', ' ORDER BY name) FROM pg_settings WHERE pending_restart"
+# what only a restart applies (pg_settings.pending_restart is not reliable on Windows: each connection
+# starts from the server's running settings)
+$pendingList = @()
+if ((Q 'SHOW archive_mode') -ne 'on') { $pendingList += 'archive_mode' }
+if ((Q 'SHOW wal_level') -eq 'minimal') { $pendingList += 'wal_level' }
+$pending = $pendingList -join ', '
 if ($pending) {
     if (-not $RestartPostgreSql) {
         Write-MfiLog "PostgreSQL must be restarted once for: $pending"

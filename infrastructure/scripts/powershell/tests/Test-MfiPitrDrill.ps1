@@ -143,7 +143,7 @@ SELECT rolreplication || '/' || rolsuper || '/' || rolbypassrls || '/' || pg_has
        || '/' || has_table_privilege('mfi_basebackup', 'ledger.journal_line', 'SELECT') || '/' || (rolpassword LIKE 'SCRAM-SHA-256`$4096:%')
   FROM pg_authid WHERE rolname = 'mfi_basebackup'
 "@)
-Check ($role -eq 't/f/f/t/f/t') "mfi_basebackup: replication and pg_monitor only, no superuser, no table access, SCRAM password ($role)"
+Check ($role -eq 'true/false/false/true/false/true') "mfi_basebackup: replication and pg_monitor only, no superuser, no table access, SCRAM password ($role)"
 $pgpass = Join-Path $env:MFI_HOME 'config\basebackup.pgpass'
 $who = @((Get-Acl $pgpass).Access | ForEach-Object { $_.IdentityReference.Value } | Sort-Object -Unique)
 Check ((Compare-Object $who @('BUILTIN\Administrators', 'NT AUTHORITY\SYSTEM')) -eq $null) "the password file is readable by Administrators and SYSTEM only ($($who -join ', '))"
