@@ -23,6 +23,7 @@ import { CreditRefundsPage } from "./pages/SettlementPages";
 import { PinRequestsPage } from "./pages/MemberPinPages";
 import { SmsPage } from "./pages/SmsPages";
 import { ProvisioningPage } from "./pages/ProvisioningPage";
+import { YearEndPage } from "./pages/YearEndPage";
 import { ReschedulesPage } from "./pages/ReschedulePages";
 import { StatementsPage } from "./pages/StatementsPage";
 import { WriteOffsPage } from "./pages/WriteOffsPage";
@@ -62,6 +63,7 @@ export const routes: RouteObject[] = [
       { path: "ledger/reconciliation", element: <ReconciliationPage /> },
       { path: "ledger/journals", element: <ManualJournalsPage /> },
       { path: "ledger/periods", element: <PeriodsPage /> },
+      { path: "ledger/year-end", element: <YearEndPage /> },
       { path: "ledger/statements", element: <StatementsPage /> },
       { path: "ledger/accounts/:code", element: <AccountActivityPage /> },
       { path: "ledger/entries/:id", element: <JournalEntryPage /> },

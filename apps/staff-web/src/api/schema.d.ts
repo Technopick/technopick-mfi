@@ -212,6 +212,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounting/year-end/closes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["YearEnd_closes"];
+        put?: never;
+        post: operations["YearEnd_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/year-end/closes/{closeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["YearEnd_close"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/year-end/closes/{closeId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["YearEnd_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/year-end/closes/{closeId}/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["YearEnd_lines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/year-end/closes/{closeId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["YearEnd_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/year-end/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["YearEnd_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{accountNumber}/balance": {
         parameters: {
             query?: never;
@@ -3292,6 +3388,12 @@ export interface components {
             par90?: string;
             portfolio?: string;
         };
+        BranchResult: {
+            branchCode?: string;
+            expenses?: string;
+            income?: string;
+            netResult?: string;
+        };
         CapitalAdequacy: {
             checks?: components["schemas"]["RatioCheck"][];
             coreCapital?: string;
@@ -5587,6 +5689,66 @@ export interface components {
             writeOffId?: string;
             writtenOff?: string;
         };
+        YearEndCloseRequest: {
+            /** Format: int32 */
+            fiscalYear: number;
+            idempotencyKey: string;
+            retainedEarningsAccount: string;
+        };
+        YearEndCloseView: {
+            branches?: components["schemas"]["BranchResult"][];
+            /** Format: uuid */
+            closeId?: string;
+            currency?: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            decidedBy?: string;
+            decisionReason?: string;
+            /** Format: uuid */
+            entryId?: string;
+            /** Format: int32 */
+            fiscalYear?: number;
+            /** Format: int32 */
+            lines?: number;
+            netResult?: string;
+            replayed?: boolean;
+            /** Format: date-time */
+            requestedAt?: string;
+            requestedBy?: string;
+            retainedEarningsAccount?: string;
+            status?: string;
+            totalExpenses?: string;
+            totalIncome?: string;
+            /** Format: date */
+            yearEnd?: string;
+        };
+        YearEndDecision: {
+            reason?: string;
+        };
+        YearEndLine: {
+            accountClass?: string;
+            accountCode?: string;
+            balance?: string;
+            branchCode?: string;
+            name?: string;
+        };
+        YearEndPreview: {
+            blocker?: string;
+            branches?: components["schemas"]["BranchResult"][];
+            closable?: boolean;
+            currency?: string;
+            /** Format: int32 */
+            fiscalYear?: number;
+            lines?: components["schemas"]["YearEndLine"][];
+            netResult?: string;
+            /** Format: uuid */
+            openCloseId?: string;
+            problems?: string[];
+            totalExpenses?: string;
+            totalIncome?: string;
+            /** Format: date */
+            yearEnd?: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -5916,6 +6078,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrialBalance"];
+                };
+            };
+        };
+    };
+    YearEnd_closes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearEndCloseView"][];
+                };
+            };
+        };
+    };
+    YearEnd_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["YearEndCloseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearEndCloseView"];
+                };
+            };
+        };
+    };
+    YearEnd_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                closeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearEndCloseView"];
+                };
+            };
+        };
+    };
+    YearEnd_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                closeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["YearEndDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearEndCloseView"];
+                };
+            };
+        };
+    };
+    YearEnd_lines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                closeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearEndLine"][];
+                };
+            };
+        };
+    };
+    YearEnd_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                closeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["YearEndDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearEndCloseView"];
+                };
+            };
+        };
+    };
+    YearEnd_preview: {
+        parameters: {
+            query: {
+                fiscalYear: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearEndPreview"];
                 };
             };
         };

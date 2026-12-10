@@ -43,6 +43,8 @@ describe("money", () => {
     expect(formatAmount("0.1")).toBe("0.10");
     expect(formatAmount("9007199254740993.99")).toBe("9,007,199,254,740,993.99"); // beyond float precision
     expect(formatMoney("98000.00")).toBe("KES 98,000.00");
+    expect(formatAmount("-12345.5")).toBe("-12,345.50"); // a deficit
+    expect(formatAmount("--1")).toBe("--1");
   });
   it("accepts only plain amounts with at most two decimals", () => {
     expect(isAmount("50000")).toBe(true);
@@ -769,6 +771,48 @@ describe("screens", () => {
     expect((put.body as { rows: { productCode: string; stage2Pct: string }[] }).rows[0]).toMatchObject({ productCode: "BIASHARA", stage2Pct: "12.5" });
   });
 
+  it("lets finance preview and request a year-end close, and a supervisor approve a colleague's", async () => {
+    const B = "/api/v1/accounting/year-end";
+    const branches = [{ branchCode: "NBO01", income: "5700.00", expenses: "2000.00", netResult: "3700.00" },
+      { branchCode: "MSA01", income: "1150.00", expenses: "1500.00", netResult: "-350.00" }];
+    const preview = (year: number, blocker?: string) => ({ fiscalYear: year, yearEnd: `${year}-12-31`, closable: !blocker, blocker,
+      currency: "KES", totalIncome: "6850.00", totalExpenses: "3500.00", netResult: "3350.00", branches, lines: [], problems: [] });
+    const close = (id: string, status: string, by: string) => ({ closeId: id, fiscalYear: 2026, yearEnd: "2026-12-31", status,
+      retainedEarningsAccount: "3100-RETAINED-EARNINGS", currency: "KES", lines: 6, totalIncome: "6850.00", totalExpenses: "3500.00",
+      netResult: "3350.00", requestedBy: by, requestedAt: "2027-01-05T08:00:00Z", branches });
+    const { api, calls } = fakeApi({
+      [`GET ${B}/closes`]: () => [close("c-1", "REQUESTED", "user:fin-2")],
+      [`GET ${B}/preview?fiscalYear=2025`]: () => preview(2025, "months still open in 2025: 2025-12"),
+      [`GET ${B}/preview?fiscalYear=2026`]: () => preview(2026),
+      [`POST ${B}/closes`]: () => close("c-2", "REQUESTED", "user:fin-1"),
+    });
+    renderAt("/ledger/year-end", session("fin-1", "FINANCE"), api);
+    const yearBox = await screen.findByLabelText("Financial year");
+    fireEvent.change(yearBox, { target: { value: "2025" } });
+    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(await screen.findByText(/Cannot close 2025 yet: months still open in 2025: 2025-12/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Request close/ })).toBeNull();
+    fireEvent.change(yearBox, { target: { value: "2026" } });
+    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(await screen.findByText("-350.00")).toBeTruthy();
+    expect(screen.getAllByText("3,350.00").length).toBeGreaterThan(0);
+    await userEvent.type(screen.getByLabelText(/Retained earnings account/), "3100-RETAINED-EARNINGS");
+    await userEvent.click(screen.getByRole("button", { name: "Request close of 2026" }));
+    expect(await screen.findByText(/Another finance user or a supervisor must approve it/)).toBeTruthy();
+    const posted = calls.find((c) => c.method === "POST" && c.path === `${B}/closes`)!;
+    expect(posted.body).toMatchObject({ fiscalYear: 2026, retainedEarningsAccount: "3100-RETAINED-EARNINGS" });
+
+    cleanup();
+    const sup = fakeApi({
+      [`GET ${B}/closes`]: () => [close("c-1", "REQUESTED", "user:fin-2")],
+      [`POST ${B}/closes/c-1/approve`]: () => ({ ...close("c-1", "POSTED", "user:fin-2"), decidedBy: "user:sup-1", entryId: "e-1" }),
+    });
+    renderAt("/ledger/year-end", session("sup-1", "SUPERVISOR"), sup.api);
+    await userEvent.click(await screen.findByRole("button", { name: "Approve and post" }));
+    await waitFor(() => expect(sup.calls.some((c) => c.path === `${B}/closes/c-1/approve`)).toBe(true));
+    expect(screen.queryByRole("button", { name: /Request close/ })).toBeNull();
+  });
+
   it("lets finance upload an M-Pesa statement and resolve exceptions, and a supervisor sign the day off", async () => {
     const B = "/api/v1/payments/mpesa/statements";
     const upload = (by: string, status = "OPEN", exceptions = 2) => ({ uploadId: "u-1", accountKind: "PAYBILL", shortCode: "600993",
@@ -1368,7 +1412,7 @@ describe("screens", () => {
     expect(await screen.findByText("2000000014")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Loan limits", "Guarantor calls", "Member shares", "Fixed deposits", "Members leaving", "General ledger", "Prudential returns",
-      "M-Pesa statements", "B2C float", "Provisioning", "Dividends"]);
+      "M-Pesa statements", "B2C float", "Provisioning", "Year-end close", "Dividends"]);
   });
 
   it("flags control accounts that do not match their records", async () => {

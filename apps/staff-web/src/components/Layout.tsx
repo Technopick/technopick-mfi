@@ -28,6 +28,7 @@ export const NAV: { to: string; label: string; roles: string[] }[] = [
   { to: "/mpesa-statements", label: "M-Pesa statements", roles: ["FINANCE", "SUPERVISOR"] },
   { to: "/b2c-float", label: "B2C float", roles: ["OPERATIONS", "FINANCE", "SUPERVISOR"] },
   { to: "/provisioning", label: "Provisioning", roles: ["FINANCE"] },
+  { to: "/ledger/year-end", label: "Year-end close", roles: ["FINANCE", "SUPERVISOR"] },
   { to: "/dividends", label: "Dividends", roles: ["FINANCE", "SUPERVISOR"] },
   { to: "/audit", label: "Audit trail", roles: ["SUPERVISOR"] },
   { to: "/end-of-day", label: "End of day", roles: ["OPERATIONS", "BRANCH_MANAGER", "SUPERVISOR"] },
