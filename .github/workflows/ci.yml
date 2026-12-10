@@ -392,6 +392,8 @@ jobs:
       - name: Restore with mfi-restore-verify.sh
         run: |
           psql -d template1 -c "CREATE EXTENSION IF NOT EXISTS btree_gist"
+          # the superuser a packaged PostgreSQL has (and that owns the Windows test database); this container names its own differently
+          psql -d postgres -c "CREATE ROLE postgres SUPERUSER NOLOGIN"
           cat windows-backup/manifest.txt
           bash infrastructure/scripts/bash/mfi-restore-verify.sh windows-backup mfi_from_windows | tee restore.txt
           grep -q "RESULT: restore verified" restore.txt
