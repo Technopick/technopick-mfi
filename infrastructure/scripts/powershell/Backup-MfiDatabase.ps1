@@ -83,7 +83,9 @@ try {
     function Read-UntilMarker {
         $lines = New-Object System.Collections.Generic.List[string]
         while ($true) {
-            $line = $psql.StandardOutput.ReadLine()
+            $read = $psql.StandardOutput.ReadLineAsync()
+            if (-not $read.Wait(300000)) { throw 'psql gave no answer within 5 minutes' }
+            $line = $read.Result
             if ($null -eq $line) { throw 'psql ended before answering (see the error above)' }
             if ($line -eq '--marker--') { return ,$lines }
             $lines.Add($line)

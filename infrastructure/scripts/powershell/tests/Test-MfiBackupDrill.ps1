@@ -42,10 +42,29 @@ function AdminSql([string] $Db, [string] $Sql) {
     return Admin $Db @('-f', $f)
 }
 # each script in its own Windows PowerShell 5.1, as an administrator would run it
+# Output goes to files and the step has 15 minutes: a step that hangs is stopped and shows how far it got.
+# (Waiting for the process, not for its output, also means a helper it leaves running cannot hold us up.)
 function Invoke-Step([string] $Script, [string[]] $Arguments = @()) {
-    $r = Invoke-MfiNative "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $P $Script)) + $Arguments)
-    $r.Output -split "`n" | ForEach-Object { Write-Host "   | $_" }
-    return $r
+    $out = Join-Path $work ('step-' + [guid]::NewGuid().ToString('N') + '.out')
+    $err = "$out.err"
+    $argLine = (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $P $Script)) + $Arguments |
+                ForEach-Object { if ($_ -match '[\s"]' -or $_ -eq '') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' '
+    $p = Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $argLine `
+            -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+    $null = $p.Handle   # keeps the exit code readable after the process ends (Windows PowerShell 5.1)
+    $finished = $p.WaitForExit(900000)
+    if (-not $finished) { $p.Kill() }
+    $text = ''
+    foreach ($f in @($out, $err)) {
+        if (Test-Path -LiteralPath $f) {
+            $fs = [System.IO.File]::Open($f, 'Open', 'Read', 'ReadWrite')
+            $text += (New-Object System.IO.StreamReader($fs)).ReadToEnd()
+            $fs.Close()
+        }
+    }
+    if (-not $finished) { $text += "`nSTEP STOPPED: $Script did not finish within 15 minutes" }
+    $text -split "`r?`n" | Where-Object { $_ -ne '' } | ForEach-Object { Write-Host "   | $_" }
+    return [pscustomobject]@{ Code = $(if ($finished) { $p.ExitCode } else { -1 }); Output = $text }
 }
 function New-Secret { -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 24 | ForEach-Object { [char]$_ }) }
 
