@@ -207,7 +207,7 @@ if ($pending) {
     }
     Write-MfiLog "  back after ${waited}s"
     # dependent services stopped by the restart are started again
-    foreach ($dep in @(Get-Service -Name $PgService).DependentServices) { if ($dep.Status -ne 'Running' -and $dep.StartType -eq 'Automatic') { Start-Service $dep.Name } }
+    foreach ($dep in @((Get-Service -Name $PgService).DependentServices)) { if ($dep.Status -ne 'Running' -and $dep.StartType -eq 'Automatic') { Start-Service $dep.Name } }
 }
 if ((Q 'SHOW archive_mode') -ne 'on' -or (Q 'SHOW archive_library') -ne 'basic_archive') { throw 'archiving is not on after the restart' }
 
