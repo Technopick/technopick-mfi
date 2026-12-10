@@ -5,7 +5,8 @@ import { useAuth } from "../auth/AuthContext";
 import { actorOf, hasAnyRole } from "../auth/session";
 import { Empty, Loading, Money, OwnItemNote, ProblemBox, Section, Status, when } from "../components/ui";
 import { toProblem, useAction, useLoad } from "../hooks";
-import { formatAmount, fromCents, isAmount, toCents } from "../money";
+import { NoteCountTable, noteCount } from "../components/NoteCount";
+import { formatAmount, isAmount, toCents } from "../money";
 
 type TillSession = Schemas["TillSessionView"];
 type Till = Schemas["TillView"];
@@ -32,12 +33,7 @@ export function MyTill({ onChange }: { onChange?: () => void }) {
   const denominations = useLoad<Denomination[]>(mine ? `${BASE}/denominations?currency=${mine.currency}` : null);
   const notes = denominations.data ?? [];
   const byNote = notes.length > 0;
-  const quantityOk = (q: string | undefined) => (q ?? "").trim() === "" || /^\d{1,7}$/.test((q ?? "").trim());
-  const countOk = notes.every((d) => quantityOk(quantities[d.value ?? ""]));
-  const countedCents = notes.reduce((sum, d) => {
-    const q = (quantities[d.value ?? ""] ?? "").trim();
-    return sum + (q && quantityOk(q) ? (toCents(d.value ?? "0") ?? 0n) * BigInt(q) : 0n);
-  }, 0n);
+  const tally = noteCount(notes, quantities);
 
   useEffect(() => {
     let active = true;
@@ -76,11 +72,7 @@ export function MyTill({ onChange }: { onChange?: () => void }) {
   async function close(e: FormEvent) {
     e.preventDefault();
     if (!mine) return;
-    const body = byNote
-      ? { countedAmount: fromCents(countedCents), denominations: notes
-          .filter((d) => (quantities[d.value ?? ""] ?? "").trim() !== "")
-          .map((d) => ({ denomination: d.value, quantity: Number((quantities[d.value ?? ""] ?? "").trim()) })) }
-      : { countedAmount: counted };
+    const body = byNote ? { countedAmount: tally.total, denominations: tally.lines } : { countedAmount: counted };
     const s = await action.run(() => api.post<TillSession>(`${BASE}/till-sessions/${mine.sessionId}/close`, body));
     if (s) {
       setCounted("");
@@ -139,24 +131,8 @@ export function MyTill({ onChange }: { onChange?: () => void }) {
               </form>
               {byNote ? (
                 <form onSubmit={(e) => void close(e)}>
-                  <table className="count">
-                    <caption>Closing count, note by note</caption>
-                    <thead><tr><th>Note or coin</th><th className="num">How many</th><th className="num">Value</th></tr></thead>
-                    <tbody>{notes.map((d) => {
-                      const q = (quantities[d.value ?? ""] ?? "").trim();
-                      const name = `${formatAmount(d.value).replace(/\.00$/, "")} ${d.kind === "COIN" ? "coins" : "notes"}`;
-                      return (
-                        <tr key={d.value}>
-                          <td>{name}</td>
-                          <td className="num"><input aria-label={name} inputMode="numeric" size={6} value={quantities[d.value ?? ""] ?? ""}
-                            onChange={(e) => setQuantities({ ...quantities, [d.value ?? ""]: e.target.value })} /></td>
-                          <td className="num">{q && quantityOk(q) ? formatAmount(fromCents((toCents(d.value ?? "0") ?? 0n) * BigInt(q))) : ""}</td>
-                        </tr>
-                      );
-                    })}</tbody>
-                    <tfoot><tr><th>Counted cash</th><td /><td className="num" aria-label="Counted cash total">{formatAmount(fromCents(countedCents))}</td></tr></tfoot>
-                  </table>
-                  <button type="submit" disabled={action.busy || !countOk || notes.every((d) => !(quantities[d.value ?? ""] ?? "").trim())}>
+                  <NoteCountTable notes={notes} quantities={quantities} onChange={setQuantities} caption="Closing count, note by note" />
+                  <button type="submit" disabled={action.busy || !tally.ok || tally.lines.length === 0}>
                     Count and close till</button>
                 </form>
               ) : (

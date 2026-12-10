@@ -8,6 +8,7 @@ import { Empty, Loading, Money, OwnItemNote, ProblemBox, Section, Status, when }
 import { useAction, useLoad } from "../hooks";
 import { formatMoney, isAmount } from "../money";
 import { MyTill, TillApprovals, TillLimits } from "./TillPanels";
+import { VaultCounts } from "./VaultPanels";
 
 type Account = Schemas["SavingsAccountView"];
 type Txn = Schemas["TellerTransactionView"];
@@ -238,6 +239,7 @@ export function TellerPage() {
       </Section>
       {canDecide && <TillApprovals />}
       {canDecide && <TillLimits />}
+      {hasAnyRole(session, "TELLER", "BRANCH_MANAGER", "SUPERVISOR") && <VaultCounts />}
     </>
   );
 }

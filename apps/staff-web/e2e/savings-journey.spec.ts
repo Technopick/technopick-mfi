@@ -185,6 +185,21 @@ test("a teller day: till, deposit, approved withdrawal, vault transfer and closi
   await teller.goto("/teller");
   await expect(teller.getByRole("button", { name: "Open till" })).toBeVisible();
 
+  // The teller counts the branch vault note by note; the supervisor, who did not count, confirms it level.
+  const vaults = teller.getByRole("region", { name: "Branch vaults" });
+  const held = (await vaults.getByRole("row", { name: /^NBO01/ }).getByRole("cell").nth(1).innerText()).replace(/[^0-9.]/g, "");
+  const shillings = Number(held.split(".")[0]);
+  await vaults.getByRole("button", { name: "Count NBO01 vault" }).click();
+  await vaults.getByLabel("Vault 1,000 notes").fill(String(Math.floor(shillings / 1000)));
+  if (shillings % 1000 > 0) await vaults.getByLabel("Vault 1 coins").fill(String(shillings % 1000));
+  await vaults.getByRole("button", { name: "Record vault count" }).click();
+  await expect(teller.getByRole("status").filter({ hasText: "level. A colleague must confirm it." })).toBeVisible();
+  await supervisor.goto("/teller");
+  const vaultCount = supervisor.getByRole("region", { name: "Branch vaults" }).getByRole("row", { name: /^NBO01 \(/ });
+  await vaultCount.getByRole("button", { name: "Confirm count" }).click();
+  await expect(supervisor.getByRole("status").filter({ hasText: "Count of the NBO01 vault confirmed." })).toBeVisible();
+  await expect(supervisor.getByText(/confirmed by user:\S+/)).toBeVisible();
+
   // The day's state is visible to the supervisor (closing it needs loan end of day, not built yet).
   await supervisor.goto("/end-of-day");
   await expect(supervisor.getByRole("heading", { level: 1, name: "End of day" })).toBeVisible();

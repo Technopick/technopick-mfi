@@ -214,6 +214,8 @@ describe("screens", () => {
 
   it("hides approval of a cash transaction from the teller who captured it", async () => {
     const { api } = fakeApi({
+      "GET /api/v1/savings/vaults": () => [],
+      "GET /api/v1/savings/vault-counts": () => [],
       "GET /api/v1/savings/teller/transactions": () => [{ txnId: "t-1", accountNumber: "2000000014", kind: "WITHDRAWAL",
         amount: "60000.00", currency: "KES", narrative: "Cash withdrawal", status: "PENDING_APPROVAL",
         requestedBy: "user:sup-teller" }],
@@ -232,6 +234,8 @@ describe("screens", () => {
       businessDate: "2026-11-19", status: "OPEN", expectedCash: "50000.00", pendingTransactions: 0, pendingTransfers: 0,
       maxCash: "40000.00", overLimitBy: "10000.00" };
     const { api, calls } = fakeApi({
+      "GET /api/v1/savings/vaults": () => [],
+      "GET /api/v1/savings/vault-counts": () => [],
       "GET /api/v1/savings/teller/transactions": () => [],
       "GET /api/v1/savings/till-sessions/mine": () => {
         if (state === "none") throw new ApiError({ status: 404, title: "Not Found", detail: "no till open" });
@@ -278,6 +282,8 @@ describe("screens", () => {
       cashHeld: "55000.00", maxCash: max, overLimitBy: max === "50000.00" ? "5000.00" : undefined, limitSetBy: max ? "user:sup-1" : undefined });
     let limit: string | undefined = "50000.00";
     const { api, calls } = fakeApi({
+      "GET /api/v1/savings/vaults": () => [],
+      "GET /api/v1/savings/vault-counts": () => [],
       "GET /api/v1/savings/teller/transactions": () => [],
       "GET /api/v1/savings/cash-transfers": () => [],
       "GET /api/v1/savings/till-sessions/closing": () => [],
@@ -297,6 +303,8 @@ describe("screens", () => {
 
     cleanup();
     const bm = fakeApi({
+      "GET /api/v1/savings/vaults": () => [],
+      "GET /api/v1/savings/vault-counts": () => [],
       "GET /api/v1/savings/teller/transactions": () => [],
       "GET /api/v1/savings/cash-transfers": () => [],
       "GET /api/v1/savings/till-sessions/closing": () => [],
@@ -307,9 +315,62 @@ describe("screens", () => {
     expect(screen.queryByRole("button", { name: "Set limit" })).toBeNull();
   });
 
+  it("lets a teller count a vault note by note and a branch manager confirm the shortage", async () => {
+    const notes = () => ["1000", "500", "200", "100", "50"].map((v) => ({ currency: "KES", value: v, kind: "NOTE" }))
+      .concat(["20", "10", "5", "1"].map((v) => ({ currency: "KES", value: v, kind: "COIN" })));
+    const vault = (pending?: string) => ({ branchCode: "NBO01", currency: "KES", cashHeld: "250000.00", pendingCountId: pending });
+    const count = { countId: "vc-1", branchCode: "NBO01", currency: "KES", businessDate: "2026-11-28", countedAmount: "249500.00",
+      expectedAmount: "250000.00", variance: "-500.00", status: "PENDING", countedBy: "user:teller-1", countedAt: "2026-11-28T09:00:00Z" };
+    let recorded = false;
+    const teller = fakeApi({
+      "GET /api/v1/savings/vaults": () => [vault(recorded ? "vc-1" : undefined)],
+      "GET /api/v1/savings/vault-counts": () => (recorded ? [count] : []),
+      "GET /api/v1/savings/denominations?currency=KES": notes,
+      "POST /api/v1/savings/vault-counts": () => { recorded = true; return count; },
+      "GET /api/v1/savings/teller/transactions": () => [],
+      "GET /api/v1/savings/till-sessions/mine": () => null,
+      "GET /api/v1/savings/tills": () => [],
+    });
+    renderAt("/teller", session("teller-1", "TELLER"), teller.api);
+    expect(await screen.findByText("never counted")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Count NBO01 vault" }));
+    await userEvent.type(await screen.findByLabelText("Vault 1,000 notes"), "249");
+    await userEvent.type(screen.getByLabelText("Vault 500 notes"), "1");
+    expect(screen.getByLabelText("Vault Counted cash total").textContent).toBe("249,500.00");
+    await userEvent.click(screen.getByRole("button", { name: "Record vault count" }));
+    expect(await screen.findByText(/249,500.00 against 250,000.00, 500.00 short. A colleague must confirm it./)).toBeTruthy();
+    expect(teller.calls.find((c) => c.path.endsWith("/vault-counts") && c.method === "POST")?.body).toMatchObject({
+      branchCode: "NBO01", currency: "KES", denominations: [{ denomination: "1000", quantity: 249 }, { denomination: "500", quantity: 1 }] });
+    expect(await screen.findByText("waiting for a branch manager")).toBeTruthy();
+
+    cleanup();
+    let decided = false;
+    const bm = fakeApi({
+      "GET /api/v1/savings/vaults": () => [decided ? { ...vault(), lastConfirmedDate: "2026-11-28", lastConfirmedBy: "user:bm-1", lastVariance: "-500.00" }
+        : vault("vc-1")],
+      "GET /api/v1/savings/vault-counts": () => [decided ? { ...count, status: "CONFIRMED", decidedBy: "user:bm-1", entryId: "e-1",
+        decisionReason: "Shortage reported" } : count],
+      "POST /api/v1/savings/vault-counts/vc-1/confirm": () => { decided = true; return { ...count, status: "CONFIRMED", entryId: "e-1" }; },
+      "GET /api/v1/savings/teller/transactions": () => [],
+      "GET /api/v1/savings/cash-transfers": () => [],
+      "GET /api/v1/savings/till-sessions/closing": () => [],
+      "GET /api/v1/savings/tills": () => [],
+    });
+    renderAt("/teller", session("bm-1", "BRANCH_MANAGER"), bm.api);
+    const confirm = await screen.findByRole("button", { name: "Confirm count" });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText("Reason for the NBO01 count"), "Shortage reported");
+    await userEvent.click(confirm);
+    expect(await screen.findByText("Count of the NBO01 vault confirmed; the difference is posted.")).toBeTruthy();
+    expect(bm.calls.find((c) => c.path.endsWith("/confirm"))?.body).toEqual({ reason: "Shortage reported" });
+    expect(await screen.findByText("difference -500.00")).toBeTruthy();
+  });
+
   it("asks a supervisor for a note before accepting a till difference", async () => {
     const { api, calls } = fakeApi({
       "GET /api/v1/savings/tills": () => [],
+      "GET /api/v1/savings/vaults": () => [],
+      "GET /api/v1/savings/vault-counts": () => [],
       "GET /api/v1/savings/teller/transactions": () => [],
       "GET /api/v1/savings/cash-transfers": () => [],
       "GET /api/v1/savings/till-sessions/closing": () => [{ sessionId: "s-9", tillCode: "NBO01-T2", teller: "user:teller-2",

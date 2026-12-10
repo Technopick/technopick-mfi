@@ -3028,6 +3028,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/savings/vault-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VaultCount_counts"];
+        put?: never;
+        post: operations["VaultCount_record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/vault-counts/{countId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VaultCount_count"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/vault-counts/{countId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VaultCount_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/vault-counts/{countId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VaultCount_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/vaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VaultCount_vaults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shares/dividends": {
         parameters: {
             query?: never;
@@ -5701,6 +5781,54 @@ export interface components {
         ValidateResponse: {
             resultCode?: string;
             resultDesc?: string;
+        };
+        VaultCountDecision: {
+            reason?: string;
+        };
+        VaultCountRequest: {
+            branchCode: string;
+            currency: string;
+            denominations: components["schemas"]["VaultNote"][];
+            idempotencyKey: string;
+        };
+        VaultCountView: {
+            branchCode?: string;
+            /** Format: date */
+            businessDate?: string;
+            /** Format: uuid */
+            countId?: string;
+            countedAmount?: string;
+            /** Format: date-time */
+            countedAt?: string;
+            countedBy?: string;
+            currency?: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            decidedBy?: string;
+            decisionReason?: string;
+            /** Format: uuid */
+            entryId?: string;
+            expectedAmount?: string;
+            lines?: components["schemas"]["CountLine"][];
+            replayed?: boolean;
+            status?: string;
+            variance?: string;
+        };
+        VaultNote: {
+            denomination: string;
+            /** Format: int32 */
+            quantity: number;
+        };
+        VaultView: {
+            branchCode?: string;
+            cashHeld?: string;
+            currency?: string;
+            lastConfirmedBy?: string;
+            /** Format: date */
+            lastConfirmedDate?: string;
+            lastVariance?: string;
+            /** Format: uuid */
+            pendingCountId?: string;
         };
         View: {
             amount?: string;
@@ -10807,6 +10935,146 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TillView"];
+                };
+            };
+        };
+    };
+    VaultCount_counts: {
+        parameters: {
+            query?: {
+                branchCode?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultCountView"][];
+                };
+            };
+        };
+    };
+    VaultCount_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VaultCountRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultCountView"];
+                };
+            };
+        };
+    };
+    VaultCount_count: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                countId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultCountView"];
+                };
+            };
+        };
+    };
+    VaultCount_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                countId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VaultCountDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultCountView"];
+                };
+            };
+        };
+    };
+    VaultCount_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                countId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VaultCountDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultCountView"];
+                };
+            };
+        };
+    };
+    VaultCount_vaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultView"][];
                 };
             };
         };
