@@ -268,3 +268,67 @@ function Stop-MfiGpgHelpers([string] $GpgExe, [string] $GpgHome = '') {
     $p = Start-Process -FilePath $gpgconf -ArgumentList ($a -join ' ') -WindowStyle Hidden -PassThru
     $p.WaitForExit(30000) | Out-Null
 }
+
+# A random password of letters and digits from the system's cryptographic random generator.
+function New-MfiSecret([int] $Length = 32) {
+    $chars = [char[]]'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $sb = New-Object System.Text.StringBuilder
+    $buf = New-Object byte[] 64
+    while ($sb.Length -lt $Length) {
+        $rng.GetBytes($buf)
+        foreach ($b in $buf) {
+            # 248 = 4 x 62: bytes above it are skipped so every character is equally likely
+            if ($b -lt 248 -and $sb.Length -lt $Length) { [void]$sb.Append($chars[$b % 62]) }
+        }
+    }
+    return $sb.ToString()
+}
+
+# PostgreSQL's SCRAM-SHA-256 form of a password (RFC 5802/7677, 4096 iterations, as PostgreSQL makes it).
+# ALTER ROLE ... PASSWORD '<this>' stores it as it is, so the password itself never appears in any SQL text
+# or server log.
+function New-MfiScramVerifier([string] $Password) {
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $salt = New-Object byte[] 16
+    $rng.GetBytes($salt)
+    $kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes(([System.Text.Encoding]::UTF8.GetBytes($Password)), $salt, 4096,
+                                                                      [System.Security.Cryptography.HashAlgorithmName]::SHA256)
+    $salted = $kdf.GetBytes(32)
+    $hmac = New-Object System.Security.Cryptography.HMACSHA256 -ArgumentList (,$salted)
+    $clientKey = $hmac.ComputeHash([System.Text.Encoding]::ASCII.GetBytes('Client Key'))
+    $serverKey = $hmac.ComputeHash([System.Text.Encoding]::ASCII.GetBytes('Server Key'))
+    $storedKey = [System.Security.Cryptography.SHA256]::Create().ComputeHash($clientKey)
+    return 'SCRAM-SHA-256$4096:' + [Convert]::ToBase64String($salt) + '$' + [Convert]::ToBase64String($storedKey) + ':' + [Convert]::ToBase64String($serverKey)
+}
+
+# Writes a windows_exporter textfile (.prom) in one step: written beside it, then moved over it.
+function Write-MfiTextMetrics([string] $Path, [string[]] $Lines) {
+    $tmp = "$Path.tmp"
+    [System.IO.File]::WriteAllText($tmp, (($Lines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+    Move-Item -LiteralPath $tmp -Destination $Path -Force
+}
+
+# Loads NAME=value settings into this process's environment. A password file in the settings wins over any
+# password the machine's environment happens to carry.
+function Import-MfiSettings([string] $SettingsFile) {
+    $settings = Read-MfiEnvFile $SettingsFile
+    foreach ($k in $settings.Keys) { Set-Item -Path "Env:\$k" -Value ([string]$settings[$k]) }
+    if ($settings.Contains('PGPASSFILE') -and -not $settings.Contains('PGPASSWORD') -and $env:PGPASSWORD) { Remove-Item Env:\PGPASSWORD }
+}
+
+# psql with the connection from the environment; returns standard output, throws with the error otherwise.
+function Invoke-MfiPsql([string] $Bin, [string[]] $Arguments) {
+    $r = Invoke-MfiNative (Join-Path $Bin 'psql.exe') (@('-X', '-q', '-A', '-t', '-w', '-v', 'ON_ERROR_STOP=1') + $Arguments)
+    if ($r.Code -ne 0) { throw "psql: $($r.Output.Trim())" }
+    return $r.StdOut.Trim()
+}
+
+# The fields of a base backup's base-info.txt (name=value lines).
+function Read-MfiBaseInfo([string] $BaseDir) {
+    $info = @{}
+    $f = Join-Path $BaseDir 'base-info.txt'
+    if (-not (Test-Path -LiteralPath $f)) { return $null }
+    foreach ($line in Get-Content -LiteralPath $f) { if ($line -match '^([a-z_]+)=(.*)$') { $info[$Matches[1]] = $Matches[2] } }
+    return $info
+}

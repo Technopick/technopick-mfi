@@ -358,6 +358,33 @@ jobs:
           path: windows-backup/
           retention-days: 1
 
+  windows-pitr-drill:
+    name: point-in-time recovery on Windows Server 2025 (TEST-ONLY)
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      PGUSER: postgres
+      PGPASSWORD: root
+      PGHOST: localhost
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - name: PostgreSQL 17 (preinstalled)
+        shell: pwsh
+        run: |
+          $pg = Get-Service -Name 'postgresql*' | Select-Object -First 1
+          Set-Service -Name $pg.Name -StartupType Automatic
+          Start-Service -Name $pg.Name
+          Get-CimInstance Win32_Service -Filter "Name = '$($pg.Name)'" | Format-List Name, StartName, PathName
+          & "$env:PGBIN\pg_isready.exe" -h localhost
+          & "$env:PGBIN\psql.exe" -d template1 -c "CREATE EXTENSION IF NOT EXISTS btree_gist"
+      - name: Drill (archive, base backup, restore to two moments, damage and impossible targets refused, retention, monitoring)
+        shell: powershell
+        timeout-minutes: 35
+        run: |
+          & .\infrastructure\scripts\powershell\tests\Test-MfiPitrDrill.ps1 *>&1 | Tee-Object -FilePath drill.txt
+          if (-not (Select-String -Path drill.txt -Pattern 'DRILL RESULT: all checks passed' -Quiet)) { exit 1 }
+
   windows-backup-restores-on-linux:
     name: a Windows backup restores on Linux (TEST-ONLY)
     needs: windows-backup-drill
