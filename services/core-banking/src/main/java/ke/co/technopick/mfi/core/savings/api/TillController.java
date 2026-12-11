@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -50,6 +51,9 @@ public class TillController {
     public record TillLimitRequest(@NotBlank @Pattern(regexp = AMOUNT) String maxCash) { }
 
     public record SupervisorNote(@Size(max = 300) String reason) { }
+
+    public record ForcedCount(@NotBlank @Size(min = 3, max = 300) String reason,
+                              @NotEmpty @Size(max = 30) List<@Valid CountedNote> denominations) { }
 
     private final TillService service;
     private final CurrentCaller caller;
@@ -109,6 +113,19 @@ public class TillController {
     @PreAuthorize("hasRole('SUPERVISOR')")
     public TillView setLimit(@PathVariable @Size(max = 24) String tillCode, @Valid @RequestBody TillLimitRequest r) {
         return service.setLimit(caller.tenantId(), tillCode, new BigDecimal(r.maxCash()), caller.actor());
+    }
+
+    @GetMapping("/till-sessions/open")
+    @PreAuthorize("hasAnyRole('BRANCH_MANAGER', 'SUPERVISOR')")
+    public List<TillSessionView> openSessions() {
+        return service.openSessions(caller.tenantId());
+    }
+
+    @PostMapping("/till-sessions/{sessionId}/forced-count")
+    @PreAuthorize("hasAnyRole('BRANCH_MANAGER', 'SUPERVISOR')")
+    public TillSessionView forcedCount(@PathVariable UUID sessionId, @Valid @RequestBody ForcedCount r) {
+        return service.forcedCount(caller.tenantId(), sessionId, r.denominations().stream()
+                .map(n -> new TillService.CountLine(n.denomination(), n.quantity())).toList(), r.reason(), caller.actor());
     }
 
     @PostMapping("/till-sessions/{sessionId}/approve-variance")

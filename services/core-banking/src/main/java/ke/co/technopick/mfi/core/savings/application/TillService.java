@@ -53,7 +53,7 @@ public class TillService {
                                   LocalDate businessDate, String status, OffsetDateTime openedAt, String expectedCash,
                                   String countedAmount, String variance, int pendingTransactions, int pendingTransfers,
                                   String varianceApprovedBy, String varianceReason, String maxCash, String overLimitBy,
-                                  int countNo, List<CountLine> countLines) { }
+                                  int countNo, List<CountLine> countLines, String countedBy, String forcedReason) { }
 
     public record CashTransferView(UUID transferId, UUID sessionId, String tillCode, String teller, Direction direction,
                                    String amount, String currency, String status, String requestedBy,
@@ -63,7 +63,11 @@ public class TillService {
     public record OpenTill(UUID sessionId, String tillCode, String branchCode, String currency, String glCash) { }
 
     private record Session(UUID id, UUID tillId, String tillCode, String branch, String currency, String glCash,
-                           String teller, String status, BigDecimal counted, BigDecimal expected) { }
+                           String teller, String status, BigDecimal counted, BigDecimal expected, String countedBy) {
+        boolean forced() {
+            return countedBy != null && !countedBy.equals(teller);
+        }
+    }
 
     private final JdbcClient jdbc;
     private final TenantSession session;
@@ -301,6 +305,73 @@ public class TillService {
         if (!"OPEN".equals(s.status())) {
             throw new ConflictException("till session is " + s.status());
         }
+        BigDecimal total = countTotal(s, countedValue, lines);
+        Money counted = money(total != null ? total : countedValue, Currency.getInstance(s.currency()));
+        if (total != null) {
+            writeLines(sessionId, lines);
+        }
+        BigDecimal expected = tillCash(s.glCash());
+        boolean balanced = counted.amount().compareTo(expected) == 0;
+        jdbc.sql("""
+                UPDATE savings.till_session SET status = :status, counted_amount = :counted, expected_amount = :expected,
+                       counted_by = :a
+                 WHERE session_id = :id
+                """)
+            .param("status", balanced ? "CLOSED" : "CLOSING").param("counted", counted.amount()).param("expected", expected)
+            .param("a", actor).param("id", sessionId).update();
+        if (balanced) {
+            outbox.record(tenantId, "TillClosed", "till_session", sessionId.toString(),
+                    "{\"sessionId\":\"%s\",\"variance\":\"0.00\"}".formatted(sessionId), "till:" + sessionId);
+        }
+        return view(sessionId);
+    }
+
+    /** Sessions still open, oldest business date first: what stops end of day. */
+    @Transactional(readOnly = true)
+    public List<TillSessionView> openSessions(UUID tenantId) {
+        session.bind(tenantId);
+        return jdbc.sql("SELECT session_id FROM savings.till_session WHERE status = 'OPEN' ORDER BY business_date, opened_at")
+            .query(UUID.class).list().stream().map(this::view).toList();
+    }
+
+    /**
+     * A branch manager or supervisor counts, note by note, a till its teller left open. The count always waits for a
+     * second person, who is neither the teller nor the counter, even when it balances.
+     */
+    @Transactional
+    public TillSessionView forcedCount(UUID tenantId, UUID sessionId, List<CountLine> lines, String reason, String actor) {
+        session.bind(tenantId);
+        Session s = lock(sessionId);
+        if (s.teller().equals(actor)) {
+            throw new AccessDeniedException("the teller closes their own till; a count without the teller is made by someone else");
+        }
+        if (!"OPEN".equals(s.status())) {
+            throw new ConflictException("till session is " + s.status());
+        }
+        requireReason(reason, "say why the till is counted without its teller");
+        if (lines == null || lines.isEmpty()) {
+            throw new IllegalArgumentException("a till counted without its teller is counted note by note");
+        }
+        BigDecimal total = countTotal(s, null, lines);
+        Money counted = money(total, Currency.getInstance(s.currency()));
+        int countNo = writeLines(sessionId, lines);
+        BigDecimal expected = tillCash(s.glCash());
+        jdbc.sql("""
+                UPDATE savings.till_session SET status = 'CLOSING', counted_amount = :counted, expected_amount = :expected,
+                       counted_by = :a, forced_reason = :r
+                 WHERE session_id = :id
+                """)
+            .param("counted", counted.amount()).param("expected", expected).param("a", actor).param("r", reason.strip())
+            .param("id", sessionId).update();
+        outbox.record(tenantId, "TillCountedWithoutTeller", "till_session", sessionId + ":" + countNo,
+                "{\"sessionId\":\"%s\",\"teller\":\"%s\",\"countedBy\":\"%s\",\"variance\":\"%s\"}"
+                    .formatted(sessionId, s.teller(), actor, plain(counted.amount().subtract(expected))),
+                "till:" + sessionId);
+        return view(sessionId);
+    }
+
+    /** The total of a note-by-note count (checked against the total when both are given), or null without notes. */
+    private BigDecimal countTotal(Session s, BigDecimal countedValue, List<CountLine> lines) {
         BigDecimal total = null;
         if (lines != null && !lines.isEmpty()) {
             Set<BigDecimal> known = new HashSet<>(jdbc.sql("SELECT value FROM savings.denomination WHERE currency = :c AND active")
@@ -331,30 +402,20 @@ public class TillService {
         } else if (countedValue == null) {
             throw new IllegalArgumentException("give the counted cash, note by note or as a total");
         }
-        Money counted = money(total != null ? total : countedValue, Currency.getInstance(s.currency()));
-        if (total != null) {
-            int next = jdbc.sql("SELECT count_no + 1 FROM savings.till_session WHERE session_id = :id").param("id", sessionId)
-                .query(Integer.class).single();
-            for (CountLine l : lines) {
-                jdbc.sql("INSERT INTO savings.till_count_line (tenant_id, session_id, count_no, denomination, quantity) "
-                        + "VALUES (tenancy.current_tenant(), :s, :n, :d, :q)")
-                    .param("s", sessionId).param("n", next).param("d", new BigDecimal(l.denomination().strip()))
-                    .param("q", l.quantity()).update();
-            }
+        return total;
+    }
+
+    /** Writes the lines of the session's next count and returns its number. */
+    private int writeLines(UUID sessionId, List<CountLine> lines) {
+        int next = jdbc.sql("SELECT count_no + 1 FROM savings.till_session WHERE session_id = :id").param("id", sessionId)
+            .query(Integer.class).single();
+        for (CountLine l : lines) {
+            jdbc.sql("INSERT INTO savings.till_count_line (tenant_id, session_id, count_no, denomination, quantity) "
+                    + "VALUES (tenancy.current_tenant(), :s, :n, :d, :q)")
+                .param("s", sessionId).param("n", next).param("d", new BigDecimal(l.denomination().strip()))
+                .param("q", l.quantity()).update();
         }
-        BigDecimal expected = tillCash(s.glCash());
-        boolean balanced = counted.amount().compareTo(expected) == 0;
-        jdbc.sql("""
-                UPDATE savings.till_session SET status = :status, counted_amount = :counted, expected_amount = :expected
-                 WHERE session_id = :id
-                """)
-            .param("status", balanced ? "CLOSED" : "CLOSING").param("counted", counted.amount()).param("expected", expected)
-            .param("id", sessionId).update();
-        if (balanced) {
-            outbox.record(tenantId, "TillClosed", "till_session", sessionId.toString(),
-                    "{\"sessionId\":\"%s\",\"variance\":\"0.00\"}".formatted(sessionId), "till:" + sessionId);
-        }
-        return view(sessionId);
+        return next;
     }
 
     @Transactional(readOnly = true)
@@ -372,6 +433,16 @@ public class TillService {
         checkSupervisor(s, actor);
         requireReason(reason, "record why the variance is accepted");
         BigDecimal variance = s.counted().subtract(s.expected());
+        if (variance.signum() == 0) {
+            jdbc.sql("""
+                    UPDATE savings.till_session SET status = 'CLOSED', variance_approved_by = :a, variance_reason = :r
+                     WHERE session_id = :id
+                    """)
+                .param("a", actor).param("r", reason.strip()).param("id", sessionId).update();
+            outbox.record(tenantId, "TillClosed", "till_session", sessionId.toString(),
+                    "{\"sessionId\":\"%s\",\"variance\":\"0.00\"}".formatted(sessionId), "till:" + sessionId);
+            return view(sessionId);
+        }
         Money abs = money(variance.abs(), Currency.getInstance(s.currency()));
         record Gl(String shortage, String overage) { }
         Gl gl = jdbc.sql("SELECT gl_shortage, gl_overage FROM savings.branch_cash_account WHERE branch_code = :b AND currency = :c")
@@ -421,6 +492,9 @@ public class TillService {
         if (s.teller().equals(actor)) {
             throw new AccessDeniedException("the teller cannot approve their own till variance");
         }
+        if (s.forced() && s.countedBy().equals(actor)) {
+            throw new AccessDeniedException("a till counted without its teller is reviewed by someone other than the counter");
+        }
     }
 
     private UUID post(Session s, String key, List<JournalLine> lines, String actor) {
@@ -438,14 +512,14 @@ public class TillService {
 
     private static final String SESSION_SELECT = """
             SELECT s.session_id, s.till_id, t.till_code, t.branch_code, t.currency, t.gl_cash, s.teller, s.status,
-                   s.counted_amount, s.expected_amount
+                   s.counted_amount, s.expected_amount, s.counted_by
               FROM savings.till_session s JOIN savings.till t ON t.tenant_id = s.tenant_id AND t.till_id = s.till_id""";
 
     private static Session session(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         return new Session(rs.getObject("session_id", UUID.class), rs.getObject("till_id", UUID.class),
                 rs.getString("till_code"), rs.getString("branch_code"), rs.getString("currency"), rs.getString("gl_cash"),
                 rs.getString("teller"), rs.getString("status"), rs.getBigDecimal("counted_amount"),
-                rs.getBigDecimal("expected_amount"));
+                rs.getBigDecimal("expected_amount"), rs.getString("counted_by"));
     }
 
     private Optional<Session> byTeller(String actor) {
@@ -461,15 +535,15 @@ public class TillService {
     private TillSessionView view(UUID sessionId) {
         Session s = jdbc.sql(SESSION_SELECT + " WHERE s.session_id = :id").param("id", sessionId)
             .query(TillService::session).optional().orElseThrow(() -> new NotFoundException("till session not found"));
-        record Extra(LocalDate date, OffsetDateTime openedAt, String approvedBy, String reason) { }
+        record Extra(LocalDate date, OffsetDateTime openedAt, String approvedBy, String reason, String forcedReason) { }
         Extra x = jdbc.sql("""
-                SELECT business_date, opened_at, variance_approved_by, variance_reason FROM savings.till_session
+                SELECT business_date, opened_at, variance_approved_by, variance_reason, forced_reason FROM savings.till_session
                  WHERE session_id = :id
                 """)
             .param("id", sessionId)
             .query((rs, i) -> new Extra(rs.getObject("business_date", LocalDate.class),
                     rs.getObject("opened_at", OffsetDateTime.class), rs.getString("variance_approved_by"),
-                    rs.getString("variance_reason")))
+                    rs.getString("variance_reason"), rs.getString("forced_reason")))
             .single();
         int pendingTxns = jdbc.sql("SELECT count(*) FROM savings.teller_transaction WHERE session_id = :id AND status = 'PENDING_APPROVAL'")
             .param("id", sessionId).query(Integer.class).single();
@@ -487,7 +561,8 @@ public class TillService {
         return new TillSessionView(s.id(), s.tillCode(), s.branch(), s.currency(), s.teller(), x.date(), s.status(),
                 x.openedAt(), plain(cash), s.counted() == null ? null : plain(s.counted()),
                 s.counted() == null ? null : plain(s.counted().subtract(s.expected())), pendingTxns, pendingTransfers,
-                x.approvedBy(), x.reason(), max == null ? null : plain(max), over(cash, max), countNo, countLines);
+                x.approvedBy(), x.reason(), max == null ? null : plain(max), over(cash, max), countNo, countLines,
+                s.countedBy(), x.forcedReason());
     }
 
     private CashTransferView transfer(UUID id, boolean replayed) {
