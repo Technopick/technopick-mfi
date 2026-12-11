@@ -110,6 +110,11 @@ class ForcedTillCountIntegrationTest {
         return mvc.perform(req).andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
     }
 
+    static BigDecimal balance(String account) {
+        return owner().queryForObject("SELECT COALESCE(sum(CASE side WHEN 'D' THEN amount ELSE -amount END), 0) FROM ledger.journal_line "
+                + "WHERE tenant_id = ?::uuid AND account_code = ?", BigDecimal.class, T, account);
+    }
+
     /** Opens a till for a teller and fills it from the vault with a branch manager's approval. */
     String openWith(JwtRequestPostProcessor teller, String till, String amount) throws Exception {
         String session = JsonPath.read(call(teller, "/till-sessions", "{\"tillCode\":\"%s\"}".formatted(till), 200), "$.sessionId");
