@@ -349,6 +349,14 @@ public class TillService {
             throw new ConflictException("till session is " + s.status());
         }
         requireReason(reason, "say why the till is counted without its teller");
+        int pendingTxns = jdbc.sql("SELECT count(*) FROM savings.teller_transaction WHERE session_id = :id AND status = 'PENDING_APPROVAL'")
+            .param("id", sessionId).query(Integer.class).single();
+        int pendingTransfers = jdbc.sql("SELECT count(*) FROM savings.cash_transfer WHERE session_id = :id AND status = 'PENDING'")
+            .param("id", sessionId).query(Integer.class).single();
+        if (pendingTxns + pendingTransfers > 0) {
+            throw new ConflictException("decide the till's " + pendingTxns + " waiting transaction(s) and " + pendingTransfers
+                    + " waiting transfer(s) first");
+        }
         if (lines == null || lines.isEmpty()) {
             throw new IllegalArgumentException("a till counted without its teller is counted note by note");
         }

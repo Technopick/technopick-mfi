@@ -202,7 +202,7 @@ export function TillApprovals() {
           </table>
         )}
       </Section>
-      <Section title="Till counts with a difference">
+      <Section title="Till counts to review">
         <ProblemBox problem={closing.error} />
         {closing.loading && !closing.data ? <Loading /> : !closing.data?.length ? <Empty>No till is waiting.</Empty> : (
           <table>
@@ -211,16 +211,18 @@ export function TillApprovals() {
               {closing.data.map((s) => (
                 <tr key={s.sessionId}>
                   <td>{s.tillCode}</td>
-                  <td>{s.teller}</td>
+                  <td>{s.teller}{forced(s) && <div className="muted small">
+                    counted without the teller by {s.countedBy}: {s.forcedReason}</div>}</td>
                   <td className="num"><Money amount={s.expectedCash} currency={s.currency} /></td>
                   <td className="num"><Money amount={s.countedAmount} currency={s.currency} /></td>
-                  <td className="num"><Money amount={s.variance} currency={s.currency} /></td>
-                  <td>{s.teller === me ? <OwnItemNote /> : (
+                  <td className="num">{Number(s.variance ?? "0") === 0 ? "level" : <Money amount={s.variance} currency={s.currency} />}</td>
+                  <td>{s.teller === me || (forced(s) && s.countedBy === me) ? <OwnItemNote /> : (
                     <span className="row-actions">
                       <input aria-label={`Note for till ${s.tillCode}`} placeholder="note (required)"
                         value={notes[s.sessionId ?? ""] ?? ""} onChange={(e) => setNote(s.sessionId, e.target.value)} />
                       <button type="button" disabled={action.busy || note(s.sessionId).length < 3}
-                        onClick={() => void decideCount(s, "approve-variance")}>Accept difference</button>
+                        onClick={() => void decideCount(s, "approve-variance")}>
+                        {Number(s.variance ?? "0") === 0 ? "Accept count" : "Accept difference"}</button>
                       <button type="button" className="secondary" disabled={action.busy || note(s.sessionId).length < 3}
                         onClick={() => void decideCount(s, "recount")}>Send back to recount</button>
                     </span>
@@ -231,7 +233,92 @@ export function TillApprovals() {
           </table>
         )}
       </Section>
+      <OpenTills onCounted={closing.reload} />
     </>
+  );
+}
+
+const forced = (s: TillSession) => !!s.countedBy && s.countedBy !== s.teller;
+
+/**
+ * Tills still open, which stop end of day. A branch manager or supervisor may count one its teller left open, note by
+ * note and with a reason; the count then waits for a second person.
+ */
+function OpenTills({ onCounted }: { onCounted: () => void }) {
+  const api = useApi();
+  const { session } = useAuth();
+  const me = session ? actorOf(session) : "";
+  const open = useLoad<TillSession[]>(`${BASE}/till-sessions/open`);
+  const [chosen, setChosen] = useState<TillSession | null>(null);
+  const denominations = useLoad<Denomination[]>(chosen ? `${BASE}/denominations?currency=${chosen.currency}` : null);
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const action = useAction();
+  const notes = denominations.data ?? [];
+  const tally = noteCount(notes, quantities);
+
+  async function record(e: FormEvent) {
+    e.preventDefault();
+    if (!chosen) return;
+    const r = await action.run(() => api.post<TillSession>(`${BASE}/till-sessions/${chosen.sessionId}/forced-count`,
+      { reason: reason.trim(), denominations: tally.lines }));
+    if (r) {
+      const v = Number(r.variance ?? "0");
+      setNotice(`Till ${r.tillCode} counted without ${r.teller}: ${formatAmount(r.countedAmount)} against `
+        + `${formatAmount(r.expectedCash)}${v === 0 ? ", level" : `, difference ${formatAmount(r.variance)}`}. `
+        + "Another branch manager or supervisor must review it.");
+      setChosen(null);
+      setQuantities({});
+      setReason("");
+      open.reload();
+      onCounted();
+    }
+  }
+
+  return (
+    <Section title="Tills still open">
+      <ProblemBox problem={open.error ?? denominations.error ?? action.error} />
+      {notice && <p className="ok" role="status">{notice}</p>}
+      {open.loading && !open.data ? <Loading /> : !open.data?.length ? <Empty>Every till is closed or being reviewed.</Empty> : (
+        <table>
+          <caption>End of day waits for these tills</caption>
+          <thead><tr><th>Till</th><th>Teller</th><th>Opened</th><th className="num">Cash by the ledger</th><th>Waiting</th><th /></tr></thead>
+          <tbody>{open.data.map((s) => (
+            <tr key={s.sessionId}>
+              <td>{s.tillCode}</td>
+              <td>{s.teller}</td>
+              <td>{s.businessDate}<div className="muted small">{when(s.openedAt)}</div></td>
+              <td className="num"><Money amount={s.expectedCash} currency={s.currency} /></td>
+              <td>{(s.pendingTransactions ?? 0) + (s.pendingTransfers ?? 0) > 0
+                ? <span className="warning">{s.pendingTransactions} transactions, {s.pendingTransfers} transfers to decide first</span>
+                : ""}</td>
+              <td>{s.teller === me ? <span className="muted">your till</span> : (
+                <button type="button" className="secondary" disabled={action.busy}
+                  onClick={() => { setChosen(s); setQuantities({}); setReason(""); setNotice(null); }}>
+                  Count {s.tillCode} without the teller</button>
+              )}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+      {chosen && (
+        <form onSubmit={(e) => void record(e)}>
+          {denominations.loading && !denominations.data ? <Loading /> : (
+            <NoteCountTable notes={notes} quantities={quantities} onChange={setQuantities} labelPrefix="Till "
+              caption={`Count of till ${chosen.tillCode} without ${chosen.teller}, note by note`} />
+          )}
+          <label>Why the teller is not counting
+            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. teller left without closing" />
+          </label>
+          <span className="row-actions">
+            <button type="submit" disabled={action.busy || !tally.ok || tally.lines.length === 0 || reason.trim().length < 3}>
+              Record count without the teller</button>
+            <button type="button" className="secondary" onClick={() => setChosen(null)}>Cancel</button>
+          </span>
+        </form>
+      )}
+    </Section>
   );
 }
 

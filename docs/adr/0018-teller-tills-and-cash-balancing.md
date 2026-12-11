@@ -29,5 +29,5 @@
   physically held cash as its expected balance.
 - Branches must configure tills, till GL accounts and the shortage/overage accounts before tellers
   can transact (operations set-up; seeded only for TEST-ONLY environments).
-- Till cash limits and note-by-note counts: ADR-0054. Branch vault counts: ADR-0055. Not yet built:
-  head-office cash orders, vault limits, and forced end-of-day close of sessions left open.
+- Till cash limits and note-by-note counts: ADR-0054. Branch vault counts: ADR-0055. Counting a till its teller left
+  open: ADR-0056. Not yet built: head-office cash orders and vault limits.

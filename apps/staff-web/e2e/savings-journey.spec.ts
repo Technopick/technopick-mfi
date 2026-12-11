@@ -173,7 +173,7 @@ test("a teller day: till, deposit, approved withdrawal, vault transfer and closi
   await expect(teller.getByRole("status")).toContainText("Count differs by -100.00");
 
   await supervisor.goto("/teller");
-  const count = supervisor.getByRole("region", { name: "Till counts with a difference" }).getByRole("row", { name: /NBO01-T1/ });
+  const count = supervisor.getByRole("region", { name: "Till counts to review" }).getByRole("row", { name: /NBO01-T1/ });
   await count.getByLabel("Note for till NBO01-T1").fill("Shortage of 100 accepted; teller notified");
   await count.getByRole("button", { name: "Accept difference" }).click();
   await expect(count).toHaveCount(0);

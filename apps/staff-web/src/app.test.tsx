@@ -221,6 +221,7 @@ describe("screens", () => {
         requestedBy: "user:sup-teller" }],
       ...noTill,
       "GET /api/v1/savings/cash-transfers": () => [],
+      "GET /api/v1/savings/till-sessions/open": () => [],
       "GET /api/v1/savings/till-sessions/closing": () => [],
     });
     renderAt("/teller", session("sup-teller", "TELLER", "SUPERVISOR"), api);
@@ -286,6 +287,7 @@ describe("screens", () => {
       "GET /api/v1/savings/vault-counts": () => [],
       "GET /api/v1/savings/teller/transactions": () => [],
       "GET /api/v1/savings/cash-transfers": () => [],
+      "GET /api/v1/savings/till-sessions/open": () => [],
       "GET /api/v1/savings/till-sessions/closing": () => [],
       "GET /api/v1/savings/tills": () => [till(limit)],
       "PUT /api/v1/savings/tills/NBO01-T1/limit": () => { limit = "60000.00"; return till(limit); },
@@ -307,6 +309,7 @@ describe("screens", () => {
       "GET /api/v1/savings/vault-counts": () => [],
       "GET /api/v1/savings/teller/transactions": () => [],
       "GET /api/v1/savings/cash-transfers": () => [],
+      "GET /api/v1/savings/till-sessions/open": () => [],
       "GET /api/v1/savings/till-sessions/closing": () => [],
       "GET /api/v1/savings/tills": () => [till()],
     });
@@ -353,6 +356,7 @@ describe("screens", () => {
       "POST /api/v1/savings/vault-counts/vc-1/confirm": () => { decided = true; return { ...count, status: "CONFIRMED", entryId: "e-1" }; },
       "GET /api/v1/savings/teller/transactions": () => [],
       "GET /api/v1/savings/cash-transfers": () => [],
+      "GET /api/v1/savings/till-sessions/open": () => [],
       "GET /api/v1/savings/till-sessions/closing": () => [],
       "GET /api/v1/savings/tills": () => [],
     });
@@ -373,6 +377,7 @@ describe("screens", () => {
       "GET /api/v1/savings/vault-counts": () => [],
       "GET /api/v1/savings/teller/transactions": () => [],
       "GET /api/v1/savings/cash-transfers": () => [],
+      "GET /api/v1/savings/till-sessions/open": () => [],
       "GET /api/v1/savings/till-sessions/closing": () => [{ sessionId: "s-9", tillCode: "NBO01-T2", teller: "user:teller-2",
         currency: "KES", status: "CLOSING", expectedCash: "79900.00", countedAmount: "79850.00", variance: "-50.00" }],
       "POST /api/v1/savings/till-sessions/s-9/approve-variance": () => ({ sessionId: "s-9", status: "CLOSED" }),
@@ -383,6 +388,58 @@ describe("screens", () => {
     await userEvent.type(screen.getByLabelText("Note for till NBO01-T2"), "Shortage accepted");
     await userEvent.click(accept);
     await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toEqual({ reason: "Shortage accepted" }));
+  });
+
+  it("lets a supervisor count a till its teller left open and another person accept the count", async () => {
+    const notes = () => ["1000", "500", "200", "100", "50"].map((v) => ({ currency: "KES", value: v, kind: "NOTE" }))
+      .concat(["20", "10", "5", "1"].map((v) => ({ currency: "KES", value: v, kind: "COIN" })));
+    const open = { sessionId: "s-7", tillCode: "NBO01-T3", teller: "user:teller-3", currency: "KES", status: "OPEN",
+      businessDate: "2026-11-28", openedAt: "2026-11-28T06:00:00Z", expectedCash: "12000.00", pendingTransactions: 0, pendingTransfers: 0 };
+    const counted = { ...open, status: "CLOSING", countedAmount: "12000.00", variance: "0.00", countedBy: "user:sup-1",
+      forcedReason: "Teller left without closing" };
+    let done = false;
+    const sup = fakeApi({
+      "GET /api/v1/savings/tills": () => [],
+      "GET /api/v1/savings/vaults": () => [],
+      "GET /api/v1/savings/vault-counts": () => [],
+      "GET /api/v1/savings/teller/transactions": () => [],
+      "GET /api/v1/savings/cash-transfers": () => [],
+      "GET /api/v1/savings/till-sessions/open": () => (done ? [] : [open]),
+      "GET /api/v1/savings/till-sessions/closing": () => (done ? [counted] : []),
+      "GET /api/v1/savings/denominations?currency=KES": notes,
+      "POST /api/v1/savings/till-sessions/s-7/forced-count": () => { done = true; return counted; },
+    });
+    renderAt("/teller", session("sup-1", "SUPERVISOR"), sup.api);
+    await userEvent.click(await screen.findByRole("button", { name: "Count NBO01-T3 without the teller" }));
+    await userEvent.type(await screen.findByLabelText("Till 1,000 notes"), "12");
+    const record = screen.getByRole("button", { name: "Record count without the teller" });
+    expect((record as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText("Why the teller is not counting"), "Teller left without closing");
+    await userEvent.click(record);
+    expect(await screen.findByText(/Till NBO01-T3 counted without user:teller-3: 12,000.00 against 12,000.00, level./)).toBeTruthy();
+    expect(sup.calls.find((c) => c.path.endsWith("/forced-count"))?.body).toEqual({
+      reason: "Teller left without closing", denominations: [{ denomination: "1000", quantity: 12 }] });
+    expect(await screen.findByText("Every till is closed or being reviewed.")).toBeTruthy();
+    expect(await screen.findByText(/counted without the teller by user:sup-1/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Accept count" })).toBeNull();
+
+    cleanup();
+    const bm = fakeApi({
+      "GET /api/v1/savings/tills": () => [],
+      "GET /api/v1/savings/vaults": () => [],
+      "GET /api/v1/savings/vault-counts": () => [],
+      "GET /api/v1/savings/teller/transactions": () => [],
+      "GET /api/v1/savings/cash-transfers": () => [],
+      "GET /api/v1/savings/till-sessions/open": () => [],
+      "GET /api/v1/savings/till-sessions/closing": () => [counted],
+      "POST /api/v1/savings/till-sessions/s-7/approve-variance": () => ({ ...counted, status: "CLOSED" }),
+    });
+    renderAt("/teller", session("bm-1", "BRANCH_MANAGER"), bm.api);
+    const accept = await screen.findByRole("button", { name: "Accept count" });
+    await userEvent.type(screen.getByLabelText("Note for till NBO01-T3"), "Counted with the accountant, agrees");
+    await userEvent.click(accept);
+    await waitFor(() => expect(bm.calls.find((c) => c.path.endsWith("/approve-variance"))?.body)
+      .toEqual({ reason: "Counted with the accountant, agrees" }));
   });
 
   it("keeps the day open while a till is open and closes it for operations once balanced", async () => {

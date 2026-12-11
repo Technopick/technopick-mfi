@@ -3146,6 +3146,28 @@
         },
         "type": "object"
       },
+      "ForcedCount": {
+        "properties": {
+          "denominations": {
+            "items": {
+              "$ref": "#/components/schemas/CountedNote"
+            },
+            "maxItems": 30,
+            "minItems": 0,
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 300,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "denominations",
+          "reason"
+        ],
+        "type": "object"
+      },
       "GlAccount": {
         "properties": {
           "accountClass": {
@@ -7211,10 +7233,16 @@
           "countedAmount": {
             "type": "string"
           },
+          "countedBy": {
+            "type": "string"
+          },
           "currency": {
             "type": "string"
           },
           "expectedCash": {
+            "type": "string"
+          },
+          "forcedReason": {
             "type": "string"
           },
           "maxCash": {
@@ -14835,6 +14863,29 @@
         ]
       }
     },
+    "/api/v1/savings/till-sessions/open": {
+      "get": {
+        "operationId": "Till_openSessions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TillSessionView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "till-controller"
+        ]
+      }
+    },
     "/api/v1/savings/till-sessions/{sessionId}/approve-variance": {
       "post": {
         "operationId": "Till_approveVariance",
@@ -14895,6 +14946,47 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/TillCount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TillSessionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "till-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/till-sessions/{sessionId}/forced-count": {
+      "post": {
+        "operationId": "Till_forcedCount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForcedCount"
               }
             }
           },
