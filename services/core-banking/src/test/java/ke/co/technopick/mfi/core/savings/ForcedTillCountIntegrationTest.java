@@ -147,7 +147,7 @@ class ForcedTillCountIntegrationTest {
         String waiting = call(TELLER, "/till-sessions/" + first + "/transfers",
                 "{\"idempotencyKey\":\"more\",\"direction\":\"VAULT_TO_TILL\",\"amount\":\"5000\"}", 200);
         mvc.perform(post(S + "/till-sessions/" + first + "/forced-count").with(MANAGER).contentType(MediaType.APPLICATION_JSON).content(body))
-            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.detail").value(containsString("pending")));
+            .andExpect(status().is(422)).andExpect(jsonPath("$.detail").value(containsString("pending")));
         call(SUP, "/cash-transfers/" + JsonPath.read(waiting, "$.transferId") + "/reject", "{\"reason\":\"Teller has gone home\"}", 200);
 
         // Counted level by the branch manager: it still waits for review.
