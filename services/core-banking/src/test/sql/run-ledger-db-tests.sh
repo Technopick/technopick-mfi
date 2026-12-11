@@ -289,4 +289,48 @@ PGPASSWORD="$APP_PW" psql -h "${MFI_APP_HOST:-${PGHOST:-localhost}}" -U mfi_app 
 PGPASSWORD="$APP_PW" psql -h "${MFI_APP_HOST:-${PGHOST:-localhost}}" -U mfi_app -d "$DB" -f "$HERE/vault_counts_test.sql"
 PGPASSWORD="$APP_PW" psql -h "${MFI_APP_HOST:-${PGHOST:-localhost}}" -U mfi_app -d "$DB" -f "$HERE/forced_till_count_test.sql"
 
+echo "== account closure setup for TEST-ONLY tenant D (as owner)"
+psql -v ON_ERROR_STOP=1 -q -d "$DB" <<'SQL'
+INSERT INTO ledger.gl_account (tenant_id, account_code, name, account_class, currency, requires_subledger) VALUES
+ ('00000000-0000-0000-0000-0000000000d4', '2111-TD-SAV', 'TEST savings control', 'LIABILITY', 'KES', true),
+ ('00000000-0000-0000-0000-0000000000d4', '5300-TD-INT', 'TEST savings interest', 'EXPENSE', 'KES', false),
+ ('00000000-0000-0000-0000-0000000000d4', '2120-TD-INTPAY', 'TEST interest payable', 'LIABILITY', 'KES', false),
+ ('00000000-0000-0000-0000-0000000000d4', '2960-TD-WHT', 'TEST withholding tax', 'LIABILITY', 'KES', false);
+INSERT INTO savings.deposit_product (tenant_id, product_code, name, currency, gl_control_account, interest_rate,
+    interest_min_balance, withholding_tax_rate, gl_interest_expense, gl_interest_payable, gl_withholding_tax) VALUES
+ ('00000000-0000-0000-0000-0000000000d4', 'SAVD', 'TEST savings', 'KES', '2111-TD-SAV', 6, 1000, 15,
+  '5300-TD-INT', '2120-TD-INTPAY', '2960-TD-WHT');
+INSERT INTO savings.teller_policy (tenant_id, currency, withdrawal_approval_above, deposit_approval_above) VALUES
+ ('00000000-0000-0000-0000-0000000000d4', 'KES', 50000, 1000000);
+INSERT INTO customer.customer (tenant_id, customer_id, customer_number, idempotency_key, first_name, last_name, date_of_birth,
+    id_type, id_number, msisdn, branch_code, consent_version, consent_at, created_by) VALUES
+ ('00000000-0000-0000-0000-0000000000d4', 'cd000000-0000-0000-0000-000000000001', 'CU26-0000901', 'td-cust-1', 'Test', 'Member',
+  '1985-01-01', 'NATIONAL_ID', '90000001', '254700000901', 'TD1', 'DPA-2026-01', now(), 'user:officer'),
+ ('00000000-0000-0000-0000-0000000000d4', 'cd000000-0000-0000-0000-000000000002', 'CU26-0000902', 'td-cust-2', 'Other', 'Member',
+  '1985-01-01', 'NATIONAL_ID', '90000002', '254700000902', 'TD1', 'DPA-2026-01', now(), 'user:officer');
+UPDATE customer.customer SET status = 'ACTIVE', verified_by = 'user:manager', verification_note = 'TEST-ONLY ID sighted'
+ WHERE tenant_id = '00000000-0000-0000-0000-0000000000d4';
+INSERT INTO savings.deposit_account (tenant_id, account_id, account_number, customer_ref, customer_id, product_code, currency,
+    branch_code, gl_control_account, opened_on) VALUES
+ ('00000000-0000-0000-0000-0000000000d4', 'ad000000-0000-0000-0000-000000000001', '2000000901', 'CU26-0000901',
+  'cd000000-0000-0000-0000-000000000001', 'SAVD', 'KES', 'TD1', '2111-TD-SAV', '2026-12-01'),
+ ('00000000-0000-0000-0000-0000000000d4', 'ad000000-0000-0000-0000-000000000002', '2000000902', 'CU26-0000901',
+  'cd000000-0000-0000-0000-000000000001', 'SAVD', 'KES', 'TD1', '2111-TD-SAV', '2026-12-01'),
+ ('00000000-0000-0000-0000-0000000000d4', 'ad000000-0000-0000-0000-000000000003', '2000000903', 'CU26-0000902',
+  'cd000000-0000-0000-0000-000000000002', 'SAVD', 'KES', 'TD1', '2111-TD-SAV', '2026-12-01');
+DO $$
+DECLARE e uuid := gen_random_uuid();
+BEGIN
+  PERFORM set_config('app.tenant_id', '00000000-0000-0000-0000-0000000000d4', true);
+  INSERT INTO ledger.journal_entry (tenant_id, entry_id, idempotency_key, business_date, source, correlation_id, actor)
+  VALUES ('00000000-0000-0000-0000-0000000000d4', e, 'td-fund-901', '2026-12-10', 'TEST', 'td', 'test');
+  INSERT INTO ledger.journal_line (tenant_id, entry_id, line_no, account_code, side, amount, currency, branch_code, subledger_account_id) VALUES
+    ('00000000-0000-0000-0000-0000000000d4', e, 1, '3000-TD-CAPITAL', 'D', 5000, 'KES', 'TD1', NULL),
+    ('00000000-0000-0000-0000-0000000000d4', e, 2, '2111-TD-SAV', 'C', 5000, 'KES', 'TD1', 'ad000000-0000-0000-0000-000000000001');
+END $$;
+SQL
+
+echo "== account closure tests as application role mfi_app"
+PGPASSWORD="$APP_PW" psql -h "${MFI_APP_HOST:-${PGHOST:-localhost}}" -U mfi_app -d "$DB" -f "$HERE/account_closure_test.sql"
+
 echo "== done"

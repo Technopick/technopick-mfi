@@ -349,7 +349,9 @@ public class TillService {
             throw new ConflictException("till session is " + s.status());
         }
         requireReason(reason, "say why the till is counted without its teller");
-        int pendingTxns = jdbc.sql("SELECT count(*) FROM savings.teller_transaction WHERE session_id = :id AND status = 'PENDING_APPROVAL'")
+        int pendingTxns = jdbc.sql("SELECT (SELECT count(*) FROM savings.teller_transaction WHERE session_id = :id "
+                + "AND status = 'PENDING_APPROVAL') + (SELECT count(*) FROM savings.account_closure WHERE session_id = :id "
+                + "AND status = 'REQUESTED')")
             .param("id", sessionId).query(Integer.class).single();
         int pendingTransfers = jdbc.sql("SELECT count(*) FROM savings.cash_transfer WHERE session_id = :id AND status = 'PENDING'")
             .param("id", sessionId).query(Integer.class).single();
@@ -553,7 +555,9 @@ public class TillService {
                     rs.getObject("opened_at", OffsetDateTime.class), rs.getString("variance_approved_by"),
                     rs.getString("variance_reason"), rs.getString("forced_reason")))
             .single();
-        int pendingTxns = jdbc.sql("SELECT count(*) FROM savings.teller_transaction WHERE session_id = :id AND status = 'PENDING_APPROVAL'")
+        int pendingTxns = jdbc.sql("SELECT (SELECT count(*) FROM savings.teller_transaction WHERE session_id = :id "
+                + "AND status = 'PENDING_APPROVAL') + (SELECT count(*) FROM savings.account_closure WHERE session_id = :id "
+                + "AND status = 'REQUESTED')")
             .param("id", sessionId).query(Integer.class).single();
         int pendingTransfers = jdbc.sql("SELECT count(*) FROM savings.cash_transfer WHERE session_id = :id AND status = 'PENDING'")
             .param("id", sessionId).query(Integer.class).single();
