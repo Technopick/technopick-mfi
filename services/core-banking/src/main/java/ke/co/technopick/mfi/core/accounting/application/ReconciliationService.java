@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
  * balance with the same figure built independently from the business records:
  * <ul>
  *   <li>SAVINGS_CONTROL - sum of deposit account balances per control account;</li>
- *   <li>SAVINGS_INTEREST_PAYABLE - interest accrued (V18) less interest credited, per payable account;</li>
+ *   <li>SAVINGS_INTEREST_PAYABLE - interest accrued (V18) less interest credited or paid out by exits and account closures, per payable account;</li>
  *   <li>LOAN_PRINCIPAL - principal disbursed less principal repaid and written off;</li>
  *   <li>LOAN_INTEREST_RECEIVABLE - per installment, interest accrued less paid, less amounts written off;</li>
  *   <li>LOAN_PENALTY_RECEIVABLE - penalties charged less paid and written off;</li>
@@ -70,7 +70,11 @@ public class ReconciliationService {
                      - COALESCE((SELECT sum(x.interest_gross) FROM membership.exit_account x
                                    JOIN savings.deposit_account a ON a.tenant_id = x.tenant_id AND a.account_id = x.account_id
                                    JOIN savings.deposit_product q ON q.tenant_id = a.tenant_id AND q.product_code = a.product_code
-                                  WHERE q.gl_interest_payable = p.gl_interest_payable), 0),
+                                  WHERE q.gl_interest_payable = p.gl_interest_payable), 0)
+                     - COALESCE((SELECT sum(c.interest_gross) FROM savings.account_closure c
+                                   JOIN savings.deposit_account a ON a.tenant_id = c.tenant_id AND a.account_id = c.account_id
+                                   JOIN savings.deposit_product q ON q.tenant_id = a.tenant_id AND q.product_code = a.product_code
+                                  WHERE c.status = 'APPROVED' AND q.gl_interest_payable = p.gl_interest_payable), 0),
                        (SELECT count(DISTINCT i.account_id) FROM savings.interest_accrual i
                           JOIN savings.deposit_product q ON q.tenant_id = i.tenant_id AND q.product_code = i.product_code
                          WHERE q.gl_interest_payable = p.gl_interest_payable)

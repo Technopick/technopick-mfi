@@ -886,6 +886,181 @@
         },
         "type": "object"
       },
+      "ClosureDecision": {
+        "properties": {
+          "reason": {
+            "maxLength": 300,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ClosureQuote": {
+        "properties": {
+          "accountNumber": {
+            "type": "string"
+          },
+          "balance": {
+            "type": "string"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customerNumber": {
+            "type": "string"
+          },
+          "interestGross": {
+            "type": "string"
+          },
+          "interestTax": {
+            "type": "string"
+          },
+          "payout": {
+            "type": "string"
+          },
+          "payoutAccounts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ClosureRequest": {
+        "properties": {
+          "accountNumber": {
+            "maxLength": 34,
+            "minLength": 0,
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "maxLength": 80,
+            "minLength": 0,
+            "type": "string"
+          },
+          "payoutAccountNumber": {
+            "maxLength": 34,
+            "minLength": 0,
+            "type": "string"
+          },
+          "payoutMethod": {
+            "enum": [
+              "TRANSFER",
+              "CASH"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 300,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountNumber",
+          "idempotencyKey",
+          "payoutMethod",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ClosureView": {
+        "properties": {
+          "accountNumber": {
+            "type": "string"
+          },
+          "balance": {
+            "type": "string"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "closureId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customerNumber": {
+            "type": "string"
+          },
+          "decidedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "decisionReason": {
+            "type": "string"
+          },
+          "entryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "interestGross": {
+            "type": "string"
+          },
+          "interestTax": {
+            "type": "string"
+          },
+          "payout": {
+            "type": "string"
+          },
+          "payoutAccountNumber": {
+            "type": "string"
+          },
+          "payoutMethod": {
+            "enum": [
+              "TRANSFER",
+              "CASH"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "requestedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tillCode": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CompleteRequest": {
         "properties": {
           "amount": {
@@ -14380,6 +14555,212 @@
         ]
       }
     },
+    "/api/v1/savings/account-closures": {
+      "get": {
+        "operationId": "AccountClosure_closures",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "pattern": "REQUESTED|APPROVED|REJECTED|CANCELLED",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ClosureView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "account-closure-controller"
+        ]
+      },
+      "post": {
+        "operationId": "AccountClosure_request",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosureView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "account-closure-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/account-closures/{closureId}": {
+      "get": {
+        "operationId": "AccountClosure_closure",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "closureId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosureView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "account-closure-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/account-closures/{closureId}/approve": {
+      "post": {
+        "operationId": "AccountClosure_approve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "closureId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosureView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "account-closure-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/account-closures/{closureId}/cancel": {
+      "post": {
+        "operationId": "AccountClosure_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "closureId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosureDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosureView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "account-closure-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/account-closures/{closureId}/reject": {
+      "post": {
+        "operationId": "AccountClosure_reject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "closureId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosureDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosureView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "account-closure-controller"
+        ]
+      }
+    },
     "/api/v1/savings/accounts": {
       "get": {
         "operationId": "SavingsAccount_ofCustomer",
@@ -14468,6 +14849,38 @@
         },
         "tags": [
           "savings-account-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/accounts/{accountNumber}/closure-quote": {
+      "get": {
+        "operationId": "AccountClosure_quote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "accountNumber",
+            "required": true,
+            "schema": {
+              "maxLength": 34,
+              "minLength": 0,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosureQuote"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "account-closure-controller"
         ]
       }
     },

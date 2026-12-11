@@ -120,7 +120,7 @@ describe("screens", () => {
     const { api } = fakeApi({});
     renderAt("/", session("teller-1", "TELLER"), api);
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Customers", "Teller", "Member shares", "Fixed deposits", "Members leaving", "Loan schedule"]);
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Customers", "Teller", "Member shares", "Fixed deposits", "Members leaving", "Account closures", "Loan schedule"]);
   });
 
   it("validates the amount locally and sends it as a string with an idempotency key", async () => {
@@ -198,6 +198,8 @@ describe("screens", () => {
       "GET /api/v1/savings/accounts/2000000014/statement": () => ({ from: "2026-10-20", to: "2026-11-19", currency: "KES",
         openingBalance: "0.00", closingBalance: "100000.00", totalDebits: "0.00", totalCredits: "100000.00", lines: [] }),
       "POST /api/v1/savings/teller/transactions": (body) => ({ ...(body as object), status: "PENDING_APPROVAL", currency: "KES" }),
+      "GET /api/v1/savings/accounts/2000000014/closure-quote": () => ({ accountNumber: "2000000014", currency: "KES",
+        balance: "100000.00", interestGross: "0.00", interestTax: "0.00", payout: "100000.00", blockers: [], payoutAccounts: [] }),
     }, 30); // real latency, so a refresh is visible to the UI
     renderAt("/accounts/2000000014", session("teller-1", "TELLER"), api);
     await userEvent.selectOptions(await screen.findByLabelText("Transaction"), "WITHDRAWAL");
@@ -210,6 +212,49 @@ describe("screens", () => {
     expect(screen.getByRole("status").textContent).toMatch(/do not pay out/i);
     const post = calls.find((c) => c.method === "POST");
     expect((post?.body as Record<string, unknown>).amount).toBe("60000");
+  });
+
+  it("lets a teller ask to close one account and a branch manager approve it", async () => {
+    const account = { accountNumber: "2000000022", customerNumber: "CU26-0000001", customerName: "Achieng Otieno",
+      productName: "Savings", currency: "KES", status: "ACTIVE", ledgerBalance: "20000.00", heldAmount: "0.00",
+      availableBalance: "20000.00" };
+    const closure = { closureId: "cl-1", accountNumber: "2000000022", customerNumber: "CU26-0000001", currency: "KES",
+      reason: "Member consolidating accounts", payoutMethod: "TRANSFER", payoutAccountNumber: "2000000014", status: "REQUESTED",
+      requestedBy: "user:teller-1", requestedAt: "2026-11-30T08:00:00Z", balance: "20000.00", interestGross: "6.58",
+      interestTax: "0.99", payout: "20005.59", blockers: [] };
+    const teller = fakeApi({
+      "GET /api/v1/savings/accounts/2000000022": () => account,
+      "GET /api/v1/savings/accounts/2000000022/statement": () => ({ from: "2026-11-01", to: "2026-11-30", currency: "KES",
+        openingBalance: "0.00", closingBalance: "20000.00", totalDebits: "0.00", totalCredits: "20000.00", lines: [] }),
+      "GET /api/v1/savings/accounts/2000000022/closure-quote": () => ({ accountNumber: "2000000022", currency: "KES",
+        balance: "20000.00", interestGross: "6.58", interestTax: "0.99", payout: "20005.59", blockers: [],
+        payoutAccounts: ["2000000014"] }),
+      "POST /api/v1/savings/account-closures": () => closure,
+    });
+    renderAt("/accounts/2000000022", session("teller-1", "TELLER"), teller.api);
+    expect(await screen.findByText(/20,005\.59/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Ask to close account" }));
+    const ask = screen.getByRole("button", { name: "Ask to close" });
+    expect((ask as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText("Reason"), "Member consolidating accounts");
+    await userEvent.click(ask);
+    expect(await screen.findByText(/20,005.59 into account 2000000014 if approved today/)).toBeTruthy();
+    expect(teller.calls.find((c) => c.path.endsWith("/account-closures"))?.body).toMatchObject({
+      accountNumber: "2000000022", payoutMethod: "TRANSFER", payoutAccountNumber: "2000000014", reason: "Member consolidating accounts" });
+
+    cleanup();
+    let approved = false;
+    const bm = fakeApi({
+      "GET /api/v1/savings/account-closures?status=REQUESTED": () => (approved ? [] : [closure]),
+      "GET /api/v1/savings/account-closures?status=APPROVED": () => (approved ? [{ ...closure, status: "APPROVED",
+        decidedBy: "user:bm-1", businessDate: "2026-11-30" }] : []),
+      "POST /api/v1/savings/account-closures/cl-1/approve": () => { approved = true; return { ...closure, status: "APPROVED" }; },
+    });
+    renderAt("/account-closures", session("bm-1", "BRANCH_MANAGER"), bm.api);
+    await userEvent.click(await screen.findByRole("button", { name: "Approve closure" }));
+    expect(await screen.findByText("Account 2000000022 closed: 20,005.59 paid into account 2000000014.")).toBeTruthy();
+    expect(await screen.findByText("No closures waiting.")).toBeTruthy();
+    expect(screen.getByText("user:bm-1")).toBeTruthy();
   });
 
   it("hides approval of a cash transaction from the teller who captured it", async () => {

@@ -9,6 +9,7 @@ import { useAction, useLoad } from "../hooks";
 import { formatMoney, isAmount } from "../money";
 import { MyTill, TillApprovals, TillLimits } from "./TillPanels";
 import { VaultCounts } from "./VaultPanels";
+import { CloseAccountPanel } from "./AccountClosurePages";
 
 type Account = Schemas["SavingsAccountView"];
 type Txn = Schemas["TellerTransactionView"];
@@ -151,6 +152,8 @@ export function AccountPage() {
         </dl>
       </Section>
       {hasAnyRole(session, "TELLER") && <Section title="Teller cash"><CashForm account={a} onDone={reloadAll} /></Section>}
+      {hasAnyRole(session, "TELLER", "BRANCH_MANAGER", "SUPERVISOR") && a.status !== "CLOSED" && (
+        <CloseAccountPanel accountNumber={a.accountNumber ?? ""} onDone={reloadAll} />)}
       <Section title="Statement">
         <form className="search" onSubmit={(e) => { e.preventDefault(); setApplied(range); }}>
           <label>From<input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></label>
