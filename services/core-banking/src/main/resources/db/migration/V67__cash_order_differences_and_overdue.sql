@@ -102,3 +102,40 @@ BEGIN
     END IF;
     RETURN NULL;
 END $$;
+
+-- Settings: changing only the transit days (or the bank) keeps the cash-in-transit account in use.
+CREATE OR REPLACE FUNCTION savings.guard_cash_order_settings() RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_code text;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'CASH_ORDER_SETTINGS: settings are changed, never removed' USING ERRCODE = 'P0001';
+    END IF;
+    FOREACH v_code IN ARRAY ARRAY[NEW.gl_cash_in_transit, NEW.gl_bank] LOOP
+        IF NOT EXISTS (SELECT 1 FROM ledger.gl_account WHERE tenant_id = NEW.tenant_id AND account_code = v_code
+                          AND account_class = 'ASSET' AND postable AND status = 'ACTIVE' AND NOT requires_subledger)
+           OR EXISTS (SELECT 1 FROM savings.till WHERE tenant_id = NEW.tenant_id AND gl_cash = v_code)
+           OR EXISTS (SELECT 1 FROM savings.branch_cash_account WHERE tenant_id = NEW.tenant_id AND gl_cash = v_code) THEN
+            RAISE EXCEPTION 'CASH_ORDER_ACCOUNT: % must be an active postable asset account that is not a till or vault', v_code
+                USING ERRCODE = 'P0001';
+        END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM ledger.gl_account WHERE tenant_id = NEW.tenant_id AND account_code = NEW.gl_bank)
+       AND ledger.is_control_account(NEW.tenant_id, NEW.gl_bank)
+       AND NOT EXISTS (SELECT 1 FROM savings.cash_order_settings WHERE tenant_id = NEW.tenant_id AND gl_bank = NEW.gl_bank) THEN
+        RAISE EXCEPTION 'CASH_ORDER_ACCOUNT: % is a control account and cannot be the bank account', NEW.gl_bank USING ERRCODE = 'P0001';
+    END IF;
+    -- V67: an INSERT ... ON CONFLICT that keeps the same account is not a new account (BEFORE INSERT runs first)
+    IF ((TG_OP = 'INSERT' AND NOT EXISTS (SELECT 1 FROM savings.cash_order_settings
+                                           WHERE tenant_id = NEW.tenant_id AND gl_cash_in_transit = NEW.gl_cash_in_transit))
+        OR (TG_OP = 'UPDATE' AND NEW.gl_cash_in_transit <> OLD.gl_cash_in_transit))
+       AND (EXISTS (SELECT 1 FROM ledger.journal_line WHERE tenant_id = NEW.tenant_id AND account_code = NEW.gl_cash_in_transit)
+            OR ledger.is_control_account(NEW.tenant_id, NEW.gl_cash_in_transit)) THEN
+        RAISE EXCEPTION 'CASH_ORDER_ACCOUNT: the cash-in-transit account % must be new: unused and no other control account',
+            NEW.gl_cash_in_transit USING ERRCODE = 'P0001';
+    END IF;
+    NEW.updated_at := clock_timestamp();
+    RETURN NEW;
+END $$;

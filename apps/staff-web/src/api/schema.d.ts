@@ -4715,6 +4715,11 @@ export interface components {
         CashOrderNote: {
             reason?: string;
         };
+        CashOrderReceipt: {
+            differenceReason?: string;
+            receivedAmount?: string;
+            reference: string;
+        };
         CashOrderReference: {
             reference: string;
         };
@@ -4730,12 +4735,18 @@ export interface components {
         CashOrderSettingsRequest: {
             bankAccount: string;
             cashInTransitAccount: string;
+            /** Format: int32 */
+            maxTransitDays?: number;
         };
         CashOrderSettingsView: {
             bankAccount?: string;
             cashInTransitAccount?: string;
             configured?: boolean;
             inTransit?: string;
+            /** Format: int32 */
+            maxTransitDays?: number;
+            /** Format: int32 */
+            overdue?: number;
             /** Format: date-time */
             updatedAt?: string;
             updatedBy?: string;
@@ -4748,8 +4759,11 @@ export interface components {
             cancelReason?: string;
             cancelledBy?: string;
             currency?: string;
+            /** Format: int32 */
+            daysInTransit?: number;
             decidedBy?: string;
             decisionReason?: string;
+            differenceReason?: string;
             direction?: string;
             /** Format: date */
             dispatchDate?: string;
@@ -4759,12 +4773,14 @@ export interface components {
             dispatchedBy?: string;
             /** Format: uuid */
             orderId?: string;
+            overdue?: boolean;
             reason?: string;
             /** Format: date */
             receiveDate?: string;
             /** Format: uuid */
             receiveEntryId?: string;
             receiveReference?: string;
+            receivedAmount?: string;
             receivedBy?: string;
             replayed?: boolean;
             /** Format: date-time */
@@ -13938,7 +13954,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CashOrderReference"];
+                "application/json": components["schemas"]["CashOrderReceipt"];
             };
         };
         responses: {

@@ -955,6 +955,29 @@
         },
         "type": "object"
       },
+      "CashOrderReceipt": {
+        "properties": {
+          "differenceReason": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": "string"
+          },
+          "receivedAmount": {
+            "maxLength": 20,
+            "minLength": 0,
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 60,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference"
+        ],
+        "type": "object"
+      },
       "CashOrderReference": {
         "properties": {
           "reference": {
@@ -1022,6 +1045,12 @@
             "maxLength": 40,
             "minLength": 0,
             "type": "string"
+          },
+          "maxTransitDays": {
+            "format": "int32",
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
@@ -1043,6 +1072,14 @@
           },
           "inTransit": {
             "type": "string"
+          },
+          "maxTransitDays": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "overdue": {
+            "format": "int32",
+            "type": "integer"
           },
           "updatedAt": {
             "format": "date-time",
@@ -1075,10 +1112,17 @@
           "currency": {
             "type": "string"
           },
+          "daysInTransit": {
+            "format": "int32",
+            "type": "integer"
+          },
           "decidedBy": {
             "type": "string"
           },
           "decisionReason": {
+            "type": "string"
+          },
+          "differenceReason": {
             "type": "string"
           },
           "direction": {
@@ -1102,6 +1146,9 @@
             "format": "uuid",
             "type": "string"
           },
+          "overdue": {
+            "type": "boolean"
+          },
           "reason": {
             "type": "string"
           },
@@ -1114,6 +1161,9 @@
             "type": "string"
           },
           "receiveReference": {
+            "type": "string"
+          },
+          "receivedAmount": {
             "type": "string"
           },
           "receivedBy": {
@@ -18974,7 +19024,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CashOrderReference"
+                "$ref": "#/components/schemas/CashOrderReceipt"
               }
             }
           },

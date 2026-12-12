@@ -151,6 +151,10 @@ BEGIN
     IF SQLERRM NOT LIKE 'CASH_ORDER_FINAL%' THEN RAISE; END IF;
   END;
 
+  -- CD2: the settings are saved again (days only) once the account is in use
+  INSERT INTO savings.cash_order_settings (tenant_id, gl_cash_in_transit, gl_bank, max_transit_days, updated_by)
+  VALUES (tenancy.current_tenant(), '1190-CIT-TEST', '1060-BANK-CO-TEST', 3, 'user:fin-1')
+  ON CONFLICT (tenant_id) DO UPDATE SET max_transit_days = EXCLUDED.max_transit_days;
   -- CO4: banking more than the vault holds is refused
   INSERT INTO savings.cash_order (tenant_id, order_id, idempotency_key, branch_code, currency, direction, amount, reason,
       gl_cash_in_transit, gl_bank, requested_by, business_date)
