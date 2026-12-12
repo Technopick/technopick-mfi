@@ -93,7 +93,7 @@ public class ReconciliationService {
                        sum(lending.loan_penalty_unpaid(tenant_id, loan_id) - COALESCE(wo_penalty, 0)), count(*)
                   FROM loans GROUP BY gl_penalty_receivable, currency
                 UNION ALL
-                SELECT 'LOAN_OVERPAYMENT', gl_overpayment, currency, sum(lending.loan_credit(tenant_id, loan_id)), count(*)
+                SELECT 'LOAN_OVERPAYMENT', gl_overpayment, currency, sum(lending.loan_credit_held(tenant_id, loan_id)), count(*)
                   FROM loans GROUP BY gl_overpayment, currency
                 UNION ALL
                 -- Interest in suspense (ADR-0031): a contra asset, so its ledger balance is the negative of what the loans hold.
