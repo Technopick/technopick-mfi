@@ -4,6 +4,102 @@
  */
 
 export interface paths {
+    "/api/v1/accounting/appropriations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Appropriation_list"];
+        put?: never;
+        post: operations["Appropriation_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/appropriations/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Appropriation_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/appropriations/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Appropriation_settings"];
+        put: operations["Appropriation_saveSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/appropriations/{appropriationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Appropriation_appropriation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/appropriations/{appropriationId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Appropriation_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/appropriations/{appropriationId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Appropriation_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounting/balance-sheet": {
         parameters: {
             query?: never;
@@ -3677,6 +3773,86 @@ export interface components {
             paymentId?: string;
             replayed?: boolean;
         };
+        AppropriationDecision: {
+            reason?: string;
+        };
+        AppropriationLineInput: {
+            accountCode?: string;
+            amount?: number;
+            narrative?: string;
+            /** @enum {string} */
+            purpose?: "STATUTORY_RESERVE" | "OTHER_RESERVE" | "PAYABLE";
+        };
+        AppropriationLineView: {
+            accountCode?: string;
+            accountName?: string;
+            amount?: string;
+            /** Format: int32 */
+            lineNo?: number;
+            narrative?: string;
+            purpose?: string;
+        };
+        AppropriationPreview: {
+            alreadyAppropriated?: boolean;
+            blockers?: string[];
+            closed?: boolean;
+            /** Format: int32 */
+            fiscalYear?: number;
+            netResult?: string;
+            /** Format: uuid */
+            openAppropriationId?: string;
+            retainedEarningsAccount?: string;
+            retainedEarningsBalance?: string;
+            statutoryMinimum?: string;
+            statutoryPct?: string;
+            statutoryReserveAccount?: string;
+            statutoryReserveBalance?: string;
+        };
+        AppropriationRequest: {
+            branchCode: string;
+            /** Format: int32 */
+            fiscalYear: number;
+            idempotencyKey: string;
+            lines: components["schemas"]["AppropriationLineInput"][];
+            resolution: string;
+        };
+        AppropriationSettings: {
+            configured?: boolean;
+            statutoryPct?: string;
+            statutoryReserveAccount?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            updatedBy?: string;
+        };
+        AppropriationSettingsRequest: {
+            statutoryPct: number;
+            statutoryReserveAccount: string;
+        };
+        AppropriationView: {
+            /** Format: uuid */
+            appropriationId?: string;
+            branchCode?: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            decidedBy?: string;
+            decisionReason?: string;
+            /** Format: uuid */
+            entryId?: string;
+            /** Format: int32 */
+            fiscalYear?: number;
+            lines?: components["schemas"]["AppropriationLineView"][];
+            netResult?: string;
+            replayed?: boolean;
+            /** Format: date-time */
+            requestedAt?: string;
+            requestedBy?: string;
+            resolution?: string;
+            retainedEarningsAccount?: string;
+            status?: string;
+            statutoryMinimum?: string;
+            statutoryPct?: string;
+            total?: string;
+        };
         AttentionItem: {
             amount?: string;
             attention?: string;
@@ -6400,6 +6576,190 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    Appropriation_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppropriationView"][];
+                };
+            };
+        };
+    };
+    Appropriation_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppropriationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppropriationView"];
+                };
+            };
+        };
+    };
+    Appropriation_preview: {
+        parameters: {
+            query: {
+                fiscalYear: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppropriationPreview"];
+                };
+            };
+        };
+    };
+    Appropriation_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppropriationSettings"];
+                };
+            };
+        };
+    };
+    Appropriation_saveSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppropriationSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppropriationSettings"];
+                };
+            };
+        };
+    };
+    Appropriation_appropriation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appropriationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppropriationView"];
+                };
+            };
+        };
+    };
+    Appropriation_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appropriationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AppropriationDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppropriationView"];
+                };
+            };
+        };
+    };
+    Appropriation_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appropriationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppropriationDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppropriationView"];
+                };
+            };
+        };
+    };
     Ledger_balanceSheet: {
         parameters: {
             query?: {

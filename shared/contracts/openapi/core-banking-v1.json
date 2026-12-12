@@ -203,6 +203,256 @@
         },
         "type": "object"
       },
+      "AppropriationDecision": {
+        "properties": {
+          "reason": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AppropriationLineInput": {
+        "properties": {
+          "accountCode": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "narrative": {
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "STATUTORY_RESERVE",
+              "OTHER_RESERVE",
+              "PAYABLE"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AppropriationLineView": {
+        "properties": {
+          "accountCode": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "lineNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "narrative": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AppropriationPreview": {
+        "properties": {
+          "alreadyAppropriated": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "fiscalYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "netResult": {
+            "type": "string"
+          },
+          "openAppropriationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "retainedEarningsAccount": {
+            "type": "string"
+          },
+          "retainedEarningsBalance": {
+            "type": "string"
+          },
+          "statutoryMinimum": {
+            "type": "string"
+          },
+          "statutoryPct": {
+            "type": "string"
+          },
+          "statutoryReserveAccount": {
+            "type": "string"
+          },
+          "statutoryReserveBalance": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AppropriationRequest": {
+        "properties": {
+          "branchCode": {
+            "maxLength": 16,
+            "minLength": 0,
+            "type": "string"
+          },
+          "fiscalYear": {
+            "format": "int32",
+            "maximum": 2200,
+            "minimum": 2000,
+            "type": "integer"
+          },
+          "idempotencyKey": {
+            "maxLength": 80,
+            "minLength": 0,
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/AppropriationLineInput"
+            },
+            "maxItems": 20,
+            "minItems": 0,
+            "type": "array"
+          },
+          "resolution": {
+            "maxLength": 300,
+            "minLength": 5,
+            "type": "string"
+          }
+        },
+        "required": [
+          "branchCode",
+          "fiscalYear",
+          "idempotencyKey",
+          "lines",
+          "resolution"
+        ],
+        "type": "object"
+      },
+      "AppropriationSettings": {
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "statutoryPct": {
+            "type": "string"
+          },
+          "statutoryReserveAccount": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AppropriationSettingsRequest": {
+        "properties": {
+          "statutoryPct": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "statutoryReserveAccount": {
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "statutoryPct",
+          "statutoryReserveAccount"
+        ],
+        "type": "object"
+      },
+      "AppropriationView": {
+        "properties": {
+          "appropriationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "branchCode": {
+            "type": "string"
+          },
+          "decidedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "decisionReason": {
+            "type": "string"
+          },
+          "entryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "fiscalYear": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/AppropriationLineView"
+            },
+            "type": "array"
+          },
+          "netResult": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "requestedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "retainedEarningsAccount": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statutoryMinimum": {
+            "type": "string"
+          },
+          "statutoryPct": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AttentionItem": {
         "properties": {
           "amount": {
@@ -8346,6 +8596,250 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/accounting/appropriations": {
+      "get": {
+        "operationId": "Appropriation_list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AppropriationView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "appropriation-controller"
+        ]
+      },
+      "post": {
+        "operationId": "Appropriation_request",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppropriationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppropriationView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "appropriation-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/appropriations/preview": {
+      "get": {
+        "operationId": "Appropriation_preview",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fiscalYear",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "maximum": 2200,
+              "minimum": 2000,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppropriationPreview"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "appropriation-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/appropriations/settings": {
+      "get": {
+        "operationId": "Appropriation_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppropriationSettings"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "appropriation-controller"
+        ]
+      },
+      "put": {
+        "operationId": "Appropriation_saveSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppropriationSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppropriationSettings"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "appropriation-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/appropriations/{appropriationId}": {
+      "get": {
+        "operationId": "Appropriation_appropriation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "appropriationId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppropriationView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "appropriation-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/appropriations/{appropriationId}/approve": {
+      "post": {
+        "operationId": "Appropriation_approve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "appropriationId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppropriationDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppropriationView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "appropriation-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/appropriations/{appropriationId}/reject": {
+      "post": {
+        "operationId": "Appropriation_reject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "appropriationId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppropriationDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppropriationView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "appropriation-controller"
+        ]
+      }
+    },
     "/api/v1/accounting/balance-sheet": {
       "get": {
         "operationId": "Ledger_balanceSheet",

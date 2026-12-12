@@ -27,6 +27,7 @@ import { PinRequestsPage } from "./pages/MemberPinPages";
 import { SmsPage } from "./pages/SmsPages";
 import { ProvisioningPage } from "./pages/ProvisioningPage";
 import { YearEndPage } from "./pages/YearEndPage";
+import { AppropriationsPage } from "./pages/AppropriationsPage";
 import { ReschedulesPage } from "./pages/ReschedulePages";
 import { StatementsPage } from "./pages/StatementsPage";
 import { WriteOffsPage } from "./pages/WriteOffsPage";
@@ -70,6 +71,7 @@ export const routes: RouteObject[] = [
       { path: "ledger/journals", element: <ManualJournalsPage /> },
       { path: "ledger/periods", element: <PeriodsPage /> },
       { path: "ledger/year-end", element: <YearEndPage /> },
+      { path: "ledger/appropriations", element: <AppropriationsPage /> },
       { path: "ledger/statements", element: <StatementsPage /> },
       { path: "ledger/accounts/:code", element: <AccountActivityPage /> },
       { path: "ledger/entries/:id", element: <JournalEntryPage /> },

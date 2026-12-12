@@ -1714,7 +1714,7 @@ describe("screens", () => {
     expect(await screen.findByText("2000000014")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Loan limits", "Guarantor calls", "Member shares", "Fixed deposits", "Members leaving", "General ledger", "Prudential returns",
-      "M-Pesa statements", "B2C float", "Provisioning", "Year-end close", "Dividends"]);
+      "M-Pesa statements", "B2C float", "Provisioning", "Year-end close", "Appropriations", "Dividends"]);
   });
 
   it("flags control accounts that do not match their records", async () => {
@@ -1861,5 +1861,68 @@ describe("screens", () => {
     await userEvent.type(screen.getByLabelText("Reference"), "ST-ABCDEFGH23");
     await userEvent.click(screen.getByRole("button", { name: "Look up" }));
     expect(await screen.findByText("Register entry")).toBeTruthy();
+  });
+
+  it("lets finance set the statutory reserve and request an appropriation of a closed year with the statutory share first", async () => {
+    const preview = { fiscalYear: 2026, closed: true, netResult: "3350.00", statutoryPct: "20.00", statutoryMinimum: "670.00",
+      retainedEarningsAccount: "3100-RETAINED", retainedEarningsBalance: "4050.00", statutoryReserveAccount: "3200-STATUTORY",
+      statutoryReserveBalance: "0.00", alreadyAppropriated: false, blockers: [] };
+    const { api, calls } = fakeApi({
+      "GET /api/v1/accounting/appropriations/settings": () => ({ configured: true, statutoryReserveAccount: "3200-STATUTORY",
+        statutoryPct: "20.00", updatedBy: "user:fin-1", updatedAt: "2027-01-02T08:00:00Z" }),
+      "PUT /api/v1/accounting/appropriations/settings": () => ({ configured: true, statutoryReserveAccount: "3200-STATUTORY",
+        statutoryPct: "25.00", updatedBy: "user:fin-1" }),
+      "GET /api/v1/accounting/appropriations": () => [],
+      "GET /api/v1/accounting/appropriations/preview?fiscalYear=2026": () => preview,
+      "POST /api/v1/accounting/appropriations": (body) => ({ appropriationId: "ap-1", fiscalYear: 2026, status: "REQUESTED",
+        retainedEarningsAccount: "3100-RETAINED", total: "1020.00", lines: (body as { lines: unknown[] }).lines }),
+    });
+    renderAt("/ledger/appropriations", session("fin-1", "FINANCE"), api);
+    const pct = await screen.findByLabelText("Share of the net surplus (%)");
+    await userEvent.clear(pct);
+    await userEvent.type(pct, "25");
+    await userEvent.click(screen.getByRole("button", { name: "Save statutory reserve settings" }));
+    expect(await screen.findByText("Statutory reserve settings saved.")).toBeTruthy();
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ statutoryReserveAccount: "3200-STATUTORY", statutoryPct: "25" });
+
+    const year = screen.getByLabelText("Financial year");
+    await userEvent.clear(year);
+    await userEvent.type(year, "2026");
+    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(await screen.findByText("At least to the statutory reserve (20.00%)")).toBeTruthy();
+    expect((screen.getByLabelText("Amount of line 1") as HTMLInputElement).value).toBe("670.00");
+    expect((screen.getByLabelText("Account of line 1") as HTMLInputElement).readOnly).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Add a line" }));
+    await userEvent.selectOptions(screen.getByLabelText("Purpose of line 2"), "PAYABLE");
+    await userEvent.type(screen.getByLabelText("Account of line 2"), "2800-HONORARIA");
+    await userEvent.type(screen.getByLabelText("Amount of line 2"), "350.00");
+    await userEvent.type(screen.getByLabelText("Narrative of line 2"), "Honoraria");
+    expect(screen.getByText("1,020.00")).toBeTruthy();   // exact total of the lines
+    await userEvent.type(screen.getByLabelText("Branch the entry is posted in"), "NBO01");
+    await userEvent.type(screen.getByLabelText("Resolution (board or general meeting)"), "AGM 2027 resolution 4");
+    await userEvent.click(screen.getByRole("button", { name: "Request appropriation of 2026" }));
+    expect(await screen.findByText(/Another finance user or a supervisor must approve it/)).toBeTruthy();
+    const body = calls.find((c) => c.method === "POST")?.body as Record<string, unknown>;
+    expect(body).toMatchObject({ fiscalYear: 2026, branchCode: "NBO01", resolution: "AGM 2027 resolution 4", lines: [
+      { purpose: "STATUTORY_RESERVE", accountCode: "3200-STATUTORY", amount: "670.00", narrative: "Statutory reserve 20.00% of 2026 surplus" },
+      { purpose: "PAYABLE", accountCode: "2800-HONORARIA", amount: "350.00", narrative: "Honoraria" }] });
+  });
+
+  it("lets a supervisor approve a colleague's appropriation but not change the settings", async () => {
+    const item = (requestedBy: string) => ({ appropriationId: "ap-1", fiscalYear: 2026, status: "REQUESTED", branchCode: "NBO01",
+      retainedEarningsAccount: "3100-RETAINED", total: "1020.00", resolution: "AGM 2027 resolution 4", requestedBy,
+      requestedAt: "2027-01-02T08:00:00Z", lines: [{ lineNo: 1, purpose: "STATUTORY_RESERVE", accountCode: "3200-STATUTORY",
+        accountName: "Statutory reserve", amount: "670.00", narrative: "Statutory reserve" }] });
+    const { api, calls } = fakeApi({
+      "GET /api/v1/accounting/appropriations/settings": () => ({ configured: true, statutoryReserveAccount: "3200-STATUTORY", statutoryPct: "20.00" }),
+      "GET /api/v1/accounting/appropriations": () => [item("user:fin-1")],
+      "POST /api/v1/accounting/appropriations/ap-1/approve": () => ({ ...item("user:fin-1"), status: "POSTED", entryId: "e-1" }),
+    });
+    renderAt("/ledger/appropriations", session("sup-1", "SUPERVISOR"), api);
+    expect(await screen.findByText("Only finance changes these settings.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save statutory reserve settings" })).toBeNull();
+    expect(screen.getByText(/Statutory reserve: 3200-STATUTORY Statutory reserve 670.00/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Approve and post" }));
+    await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/accounting/appropriations/ap-1/approve")).toBe(true));
   });
 });

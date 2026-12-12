@@ -96,7 +96,8 @@ export function YearEndPage() {
       <h1>Year-end close</h1>
       <p className="muted">The financial year runs from 1 January to 31 December. Once every month of the year is
         closed (<Link to="/ledger/periods">accounting periods</Link>), closing the year posts one entry dated 31 December
-        that moves every income and expense balance, branch by branch, into retained earnings. It is final.</p>
+        that moves every income and expense balance, branch by branch, into retained earnings. It is final. Then
+        appropriate the result (<Link to="/ledger/appropriations">statutory reserve and other appropriations</Link>).</p>
       {notice && <p className="ok" role="status">{notice}</p>}
       <Section title="Preview">
         <form className="form" onSubmit={(e) => { e.preventDefault(); setShown(year); setNotice(null); }}>
