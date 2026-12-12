@@ -89,6 +89,36 @@ public final class LoanPostingRules {
     }
 
     /**
+     * Capitalised arrears on a restructure (ADR-0070): Dr principal receivable with the overdue interest and penalties,
+     * Cr the interest and penalty receivables. Returns null when nothing is capitalised.
+     */
+    public static JournalEntry capitalisation(LoanContext ctx, Money interest, Money penalty, LocalDate businessDate,
+                                              UUID rescheduleId, String correlationId) {
+        if (interest.isZero() && penalty.isZero()) {
+            return null;
+        }
+        LoanGlMapping gl = ctx.product().gl();
+        List<JournalLine> lines = new ArrayList<>();
+        lines.add(JournalLine.debit(gl.principalReceivable(), interest.plus(penalty), ctx.branchCode()));
+        if (!interest.isZero()) {
+            lines.add(JournalLine.credit(gl.interestReceivable(), interest, ctx.branchCode()));
+        }
+        if (!penalty.isZero()) {
+            lines.add(JournalLine.credit(gl.penaltyReceivable(), penalty, ctx.branchCode()));
+        }
+        return entry(ctx, "CAPITALISE:" + rescheduleId, businessDate, "LOAN", correlationId, lines);
+    }
+
+    /** Restructure fee added to the loan (ADR-0070): Dr principal receivable, Cr fee income. */
+    public static JournalEntry restructureFee(LoanContext ctx, Money fee, LocalDate businessDate, UUID rescheduleId,
+                                              String correlationId) {
+        LoanGlMapping gl = ctx.product().gl();
+        return entry(ctx, "RESTRUCTURE_FEE:" + rescheduleId, businessDate, "LOAN", correlationId, List.of(
+                JournalLine.debit(gl.principalReceivable(), fee, ctx.branchCode()),
+                JournalLine.credit(gl.feeIncome(), fee, ctx.branchCode())));
+    }
+
+    /**
      * Repayment: Dr the channel clearing account with the whole payment; Cr each component's
      * receivable with the allocated total; Cr overpayment liability with any unallocated
      * remainder. Precondition: interest allocated has been accrued (EOD accrues each period

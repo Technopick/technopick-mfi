@@ -4,11 +4,18 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Currency;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import ke.co.technopick.mfi.canonical.Money;
+import ke.co.technopick.mfi.core.accounting.application.JournalPosting;
+import ke.co.technopick.mfi.core.accounting.domain.JournalEntry;
 import ke.co.technopick.mfi.core.common.ConflictException;
 import ke.co.technopick.mfi.core.common.NotFoundException;
+import ke.co.technopick.mfi.core.lending.domain.LoanPostingRules;
+import ke.co.technopick.mfi.core.lending.domain.LoanPostingRules.LoanContext;
 import ke.co.technopick.mfi.core.lending.domain.LoanProductVersion;
 import ke.co.technopick.mfi.core.lending.domain.ReschedulePlanner;
 import ke.co.technopick.mfi.core.lending.domain.ReschedulePlanner.Current;
@@ -32,28 +39,43 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class LoanRescheduleService {
 
-    /** kind RESTRUCTURE (instalments, graceMonths) or PREPAYMENT (amount, mode SHORTEN_TERM / REDUCE_INSTALMENT). */
-    public record RescheduleTerms(String kind, Integer instalments, Integer graceMonths, String amount, String mode) { }
+    /**
+     * kind RESTRUCTURE (instalments, graceMonths, capitaliseArrears) or PREPAYMENT (amount, mode SHORTEN_TERM /
+     * REDUCE_INSTALMENT).
+     */
+    public record RescheduleTerms(String kind, Integer instalments, Integer graceMonths, String amount, String mode,
+                                  Boolean capitaliseArrears) { }
+
+    /** Restructure settings (ADR-0070): whether arrears may be capitalised, and the fee. */
+    public record RestructureSettingsView(boolean capitaliseAllowed, String feeFlat, String feePercent, String feeMax,
+                                          String updatedBy, OffsetDateTime updatedAt, boolean defaults) { }
 
     public record ScheduleRow(int no, LocalDate dueDate, String principal, String interest, String total) { }
 
     public record ReschedulePreview(String loanNumber, String kind, LocalDate businessDate, String outstandingPrincipal,
                                     String stillDueNow, String credit, int instalments, String instalmentAmount, LocalDate firstDue,
                                     String interestBefore, String interestAfter, int firstChanged, List<ScheduleRow> current,
-                                    List<ScheduleRow> proposed) { }
+                                    List<ScheduleRow> proposed, boolean capitaliseArrears, String capitalisedInterest,
+                                    String capitalisedPenalty, String fee, String newPrincipal) { }
 
     public record RescheduleView(UUID rescheduleId, String loanNumber, String kind, String status, LocalDate businessDate,
                                  Integer instalments, int graceMonths, String prepayment, String prepaymentMode, String outstanding,
                                  String reason, int fromVersion, Integer toVersion, String requestedBy, OffsetDateTime requestedAt,
-                                 String decidedBy, OffsetDateTime decidedAt, String decisionReason, boolean replayed) { }
+                                 String decidedBy, OffsetDateTime decidedAt, String decisionReason, boolean replayed,
+                                 boolean capitaliseArrears, String fee, String capitalisedInterest, String capitalisedPenalty) { }
 
-    private record LoanRow(UUID id, String number, String status, LoanProductVersion product) { }
+    private record LoanRow(UUID id, String number, String status, String branch, LoanProductVersion product) { }
+
+    /** Overdue interest and penalties on one instalment due on or before today. */
+    private record Arrear(int no, BigDecimal interest, BigDecimal penalty) { }
 
     private static final String VIEW = """
             SELECT r.reschedule_id, l.loan_number, r.kind, r.status, r.business_date, r.instalments, r.grace_months, r.prepayment,
                    r.prepayment_mode, r.outstanding, r.reason, r.from_version, r.to_version, r.requested_by, r.requested_at,
-                   r.decided_by, r.decided_at, r.decision_reason
+                   r.decided_by, r.decided_at, r.decision_reason, r.capitalise, r.fee, c.interest AS cap_interest,
+                   c.penalty AS cap_penalty
               FROM lending.loan_reschedule r JOIN lending.loan l ON l.tenant_id = r.tenant_id AND l.loan_id = r.loan_id
+              LEFT JOIN lending.loan_capitalisation c ON c.tenant_id = r.tenant_id AND c.reschedule_id = r.reschedule_id
             """;
 
     private final JdbcClient jdbc;
@@ -61,14 +83,54 @@ public class LoanRescheduleService {
     private final BusinessDates businessDates;
     private final LoanRepaymentService repayments;
     private final NotificationService notifications;
+    private final JournalPosting journal;
 
     public LoanRescheduleService(JdbcClient jdbc, TenantSession session, BusinessDates businessDates, LoanRepaymentService repayments,
-                                 NotificationService notifications) {
+                                 NotificationService notifications, JournalPosting journal) {
         this.jdbc = jdbc;
         this.session = session;
         this.businessDates = businessDates;
         this.repayments = repayments;
         this.notifications = notifications;
+        this.journal = journal;
+    }
+
+    @Transactional(readOnly = true)
+    public RestructureSettingsView settings(UUID tenantId) {
+        session.bind(tenantId);
+        return jdbc.sql("""
+                SELECT capitalise_allowed, fee_flat, fee_percent, fee_max, updated_by, updated_at
+                  FROM lending.restructure_settings
+                """)
+            .query((rs, i) -> new RestructureSettingsView(rs.getBoolean(1), m(rs.getBigDecimal(2)), plain(rs.getBigDecimal(3)),
+                    rs.getBigDecimal(4) == null ? null : m(rs.getBigDecimal(4)), rs.getString(5),
+                    rs.getObject(6, OffsetDateTime.class), false))
+            .optional().orElse(new RestructureSettingsView(false, "0.00", "0", null, null, null, true));
+    }
+
+    /** Finance sets whether arrears may be capitalised and the restructure fee (ADR-0070). */
+    @Transactional
+    public RestructureSettingsView saveSettings(UUID tenantId, boolean capitaliseAllowed, BigDecimal feeFlat, BigDecimal feePercent,
+                                                BigDecimal feeMax, String actor) {
+        session.bind(tenantId);
+        if (feeFlat == null || feeFlat.signum() < 0 || feeFlat.scale() > 2 || feeFlat.compareTo(new BigDecimal("1000000")) > 0) {
+            throw new IllegalArgumentException("the flat fee is 0 to 1,000,000 with at most 2 decimals");
+        }
+        if (feePercent == null || feePercent.signum() < 0 || feePercent.scale() > 4 || feePercent.compareTo(BigDecimal.TEN) > 0) {
+            throw new IllegalArgumentException("the fee percentage is 0 to 10 with at most 4 decimals");
+        }
+        if (feeMax != null && (feeMax.signum() <= 0 || feeMax.scale() > 2)) {
+            throw new IllegalArgumentException("the fee cap is more than 0 with at most 2 decimals, or empty for none");
+        }
+        jdbc.sql("""
+                INSERT INTO lending.restructure_settings (tenant_id, capitalise_allowed, fee_flat, fee_percent, fee_max, updated_by)
+                VALUES (tenancy.current_tenant(), :c, :f, :p, :m, :a)
+                ON CONFLICT (tenant_id) DO UPDATE SET capitalise_allowed = EXCLUDED.capitalise_allowed, fee_flat = EXCLUDED.fee_flat,
+                    fee_percent = EXCLUDED.fee_percent, fee_max = EXCLUDED.fee_max, updated_by = EXCLUDED.updated_by,
+                    updated_at = clock_timestamp()
+                """).param("c", capitaliseAllowed).param("f", feeFlat).param("p", feePercent).param("m", feeMax).param("a", actor)
+            .update();
+        return settings(tenantId);
     }
 
     @Transactional(readOnly = true)
@@ -103,13 +165,16 @@ public class LoanRescheduleService {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO lending.loan_reschedule (tenant_id, reschedule_id, idempotency_key, loan_id, kind, business_date,
-                    from_version, instalments, grace_months, prepayment, prepayment_mode, outstanding, reason, requested_by)
-                VALUES (tenancy.current_tenant(), :id, :k, :loan, :kind, :d, :v, :n, :g, :amount, :mode, :out, :reason, :actor)
+                    from_version, instalments, grace_months, prepayment, prepayment_mode, outstanding, reason, requested_by,
+                    capitalise, fee)
+                VALUES (tenancy.current_tenant(), :id, :k, :loan, :kind, :d, :v, :n, :g, :amount, :mode, :out, :reason, :actor,
+                    :cap, CASE WHEN :kind = 'RESTRUCTURE' THEN lending.restructure_fee(tenancy.current_tenant(), :out) ELSE 0 END)
                 """).param("id", id).param("k", idempotencyKey.strip()).param("loan", l.id()).param("kind", r.kind().name())
             .param("d", businessDates.current()).param("v", latestVersion(l.id()))
             .param("n", r.kind() == Kind.RESTRUCTURE ? r.instalments() : null).param("g", r.graceMonths())
             .param("amount", r.prepayment()).param("mode", r.mode() == null ? null : r.mode().name())
-            .param("out", new BigDecimal(p.outstandingPrincipal())).param("reason", reason.strip()).param("actor", actor).update();
+            .param("out", new BigDecimal(p.outstandingPrincipal())).param("reason", reason.strip()).param("actor", actor)
+            .param("cap", p.capitaliseArrears()).update();
         return view(id);
     }
 
@@ -118,16 +183,16 @@ public class LoanRescheduleService {
     public RescheduleView decide(UUID tenantId, UUID rescheduleId, boolean approve, String reason, String actor) {
         session.bind(tenantId);
         record R(UUID loanId, String loanNumber, String status, String requestedBy, int fromVersion, LocalDate date, String kind,
-                 Integer instalments, int grace, BigDecimal amount, String mode) { }
+                 Integer instalments, int grace, BigDecimal amount, String mode, boolean capitalise, BigDecimal fee) { }
         R r = jdbc.sql("""
                 SELECT r.loan_id, l.loan_number, r.status, r.requested_by, r.from_version, r.business_date, r.kind, r.instalments,
-                       r.grace_months, r.prepayment, r.prepayment_mode
+                       r.grace_months, r.prepayment, r.prepayment_mode, r.capitalise, r.fee
                   FROM lending.loan_reschedule r JOIN lending.loan l ON l.tenant_id = r.tenant_id AND l.loan_id = r.loan_id
                  WHERE r.reschedule_id = :id FOR UPDATE OF r
                 """).param("id", rescheduleId)
             .query((rs, i) -> new R(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5),
                     rs.getObject(6, LocalDate.class), rs.getString(7), (Integer) rs.getObject(8), rs.getInt(9), rs.getBigDecimal(10),
-                    rs.getString(11)))
+                    rs.getString(11), rs.getBoolean(12), rs.getBigDecimal(13)))
             .optional().orElseThrow(() -> new NotFoundException("reschedule not found"));
         if (!"REQUESTED".equals(r.status())) {
             throw new ConflictException("reschedule is already " + r.status());
@@ -156,14 +221,21 @@ public class LoanRescheduleService {
         if (latestVersion(l.id()) != r.fromVersion()) {
             throw new ConflictException("the loan's schedule changed after the request. Reject this and request again");
         }
-        ReschedulePlanner.Request terms = new ReschedulePlanner.Request(Kind.valueOf(r.kind()), r.instalments(), r.grace(), r.amount(),
-                r.mode() == null ? null : PrepaymentMode.valueOf(r.mode()));
-        Plan plan = plan(l, terms);
         int version = r.fromVersion() + 1;
+        List<Arrear> arrears = r.capitalise() ? arrears(l.id()) : List.of();
+        BigDecimal interest = arrears.stream().map(Arrear::interest).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal penalty = arrears.stream().map(Arrear::penalty).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (interest.add(penalty).signum() > 0) {
+            requireNoSuspense(l);
+        }
         jdbc.sql("""
                 UPDATE lending.loan_reschedule SET status = 'APPROVED', decided_by = :a, decided_at = clock_timestamp(),
                        decision_reason = :w, to_version = :v WHERE reschedule_id = :id
                 """).param("a", actor).param("w", why).param("v", version).param("id", rescheduleId).update();
+        BigDecimal added = capitalise(tenantId, l, rescheduleId, version, arrears, interest, penalty, r.fee(), actor);
+        ReschedulePlanner.Request terms = new ReschedulePlanner.Request(Kind.valueOf(r.kind()), r.instalments(), r.grace(), r.amount(),
+                r.mode() == null ? null : PrepaymentMode.valueOf(r.mode()), added);
+        Plan plan = plan(l, terms);
         for (Row row : plan.rows()) {
             jdbc.sql("""
                     INSERT INTO lending.schedule_installment (tenant_id, loan_id, schedule_version, installment_no, due_date,
@@ -201,17 +273,36 @@ public class LoanRescheduleService {
             throw new ConflictException("the member has paid " + m(credit) + " ahead; a prepayment of " + m(r.prepayment())
                     + " needs that much credit on the loan first");
         }
+        boolean capitalise = r.kind() == Kind.RESTRUCTURE && Boolean.TRUE.equals(t.capitaliseArrears());
+        if (r.kind() == Kind.PREPAYMENT && Boolean.TRUE.equals(t.capitaliseArrears())) {
+            throw new IllegalArgumentException("only a restructure can capitalise arrears");
+        }
+        if (capitalise && !jdbc.sql("SELECT lending.capitalise_allowed(tenancy.current_tenant())").query(Boolean.class).single()) {
+            throw new ConflictException("capitalising arrears is switched off; finance can switch it on in the restructure settings");
+        }
+        List<Arrear> arrears = capitalise ? arrears(l.id()) : List.of();
+        BigDecimal capInterest = arrears.stream().map(Arrear::interest).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal capPenalty = arrears.stream().map(Arrear::penalty).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (capInterest.add(capPenalty).signum() > 0) {
+            requireNoSuspense(l);
+        }
         List<Current> now = current(l.id());
-        Plan plan = plan(l, r, now);
+        BigDecimal outstanding = now.stream().map(c -> c.principal().subtract(c.paidPrincipal())).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal fee = r.kind() == Kind.RESTRUCTURE
+                ? jdbc.sql("SELECT lending.restructure_fee(tenancy.current_tenant(), :o)").param("o", outstanding).query(BigDecimal.class).single()
+                : BigDecimal.ZERO;
+        BigDecimal added = capInterest.add(capPenalty).add(fee);
+        Plan plan = plan(l, new ReschedulePlanner.Request(r.kind(), r.instalments(), r.graceMonths(), r.prepayment(), r.mode(), added), now);
         LocalDate today = businessDates.current();
         List<ScheduleRow> before = now.stream().filter(c -> c.due().isAfter(today)
                 || c.principal().add(c.interest()).compareTo(c.paidPrincipal().add(c.paidInterest())) > 0)
             .map(c -> row(c.no(), c.due(), c.principal(), c.interest())).toList();
         List<ScheduleRow> after = plan.rows().stream().filter(x -> x.no() >= plan.firstChanged())
             .map(x -> row(x.no(), x.due(), x.principal(), x.interest())).toList();
-        return new ReschedulePreview(l.number(), r.kind().name(), today, m(plan.outstanding()), m(plan.stillDue()), m(credit),
+        return new ReschedulePreview(l.number(), r.kind().name(), today, m(plan.outstanding()),
+                m(plan.stillDue().subtract(capInterest).subtract(capPenalty).max(BigDecimal.ZERO)), m(credit),
                 plan.instalments(), m(plan.instalmentAmount()), plan.firstDue(), m(plan.interestBefore()), m(plan.interestAfter()),
-                plan.firstChanged(), before, after);
+                plan.firstChanged(), before, after, capitalise, m(capInterest), m(capPenalty), m(fee), m(plan.outstanding().add(added)));
     }
 
     private Plan plan(LoanRow l, ReschedulePlanner.Request r) {
@@ -284,6 +375,103 @@ public class LoanRescheduleService {
             .list();
     }
 
+    /** Overdue interest (accrued, not paid) and unpaid penalties on instalments due on or before today. */
+    private List<Arrear> arrears(UUID loanId) {
+        return jdbc.sql("""
+                WITH s AS (
+                    SELECT installment_no FROM lending.schedule_installment
+                     WHERE loan_id = :loan AND due_date <= :d
+                       AND schedule_version = (SELECT max(schedule_version) FROM lending.schedule_installment WHERE loan_id = :loan)),
+                paid AS (
+                    SELECT a.installment_no,
+                           sum(a.amount) FILTER (WHERE a.component = 'INTEREST') AS interest,
+                           sum(a.amount) FILTER (WHERE a.component = 'PENALTY')  AS penalty
+                      FROM lending.repayment_allocation a
+                      JOIN lending.repayment r ON r.tenant_id = a.tenant_id AND r.repayment_id = a.repayment_id
+                     WHERE r.loan_id = :loan GROUP BY a.installment_no)
+                SELECT s.installment_no,
+                       GREATEST(COALESCE((SELECT sum(amount) FROM lending.loan_accrual a WHERE a.loan_id = :loan
+                                            AND a.installment_no = s.installment_no), 0) - COALESCE(p.interest, 0), 0),
+                       GREATEST(COALESCE((SELECT sum(amount) FROM lending.penalty_charge c WHERE c.loan_id = :loan
+                                            AND c.installment_no = s.installment_no), 0) - COALESCE(p.penalty, 0), 0)
+                  FROM s LEFT JOIN paid p ON p.installment_no = s.installment_no
+                 ORDER BY s.installment_no
+                """).param("loan", loanId).param("d", businessDates.current())
+            .query((rs, i) -> new Arrear(rs.getInt(1), two(rs.getBigDecimal(2)), two(rs.getBigDecimal(3))))
+            .list().stream().filter(a -> a.interest().signum() > 0 || a.penalty().signum() > 0).toList();
+    }
+
+    private void requireNoSuspense(LoanRow l) {
+        BigDecimal held = jdbc.sql("SELECT COALESCE(sum(amount), 0) FROM lending.interest_suspense WHERE loan_id = :l")
+            .param("l", l.id()).query(BigDecimal.class).single();
+        if (held.signum() != 0) {
+            throw new ConflictException("loan " + l.number() + " holds " + m(held) + " of interest in suspense; interest that was "
+                    + "never recognised cannot be capitalised. Restructure without capitalising");
+        }
+    }
+
+    /**
+     * Pays the overdue interest and penalties by an INTERNAL repayment funded from principal, and adds the fee to
+     * principal (ADR-0070). Returns the principal added.
+     */
+    private BigDecimal capitalise(UUID tenantId, LoanRow l, UUID rescheduleId, int version, List<Arrear> arrears, BigDecimal interest,
+                                  BigDecimal penalty, BigDecimal fee, String actor) {
+        if (interest.add(penalty).add(fee).signum() == 0) {
+            return BigDecimal.ZERO;
+        }
+        LocalDate today = businessDates.current();
+        Currency ccy = l.product().currency();
+        LoanContext ctx = new LoanContext(tenantId, l.id(), l.branch(), l.product());
+        String correlation = "restructure:" + rescheduleId;
+        UUID repaymentId = null;
+        JournalEntry cap = LoanPostingRules.capitalisation(ctx, Money.of(interest, ccy), Money.of(penalty, ccy), today, rescheduleId,
+                correlation);
+        if (cap != null) {
+            journal.post(cap, actor);
+            repaymentId = UUID.randomUUID();
+            jdbc.sql("""
+                    INSERT INTO lending.repayment (tenant_id, repayment_id, loan_id, amount, unallocated, currency, channel,
+                        provider_ref, journal_entry_id, received_at)
+                    VALUES (tenancy.current_tenant(), :id, :loan, :amount, 0, :ccy, 'INTERNAL', :ref, :entry, clock_timestamp())
+                    """).param("id", repaymentId).param("loan", l.id()).param("amount", interest.add(penalty))
+                .param("ccy", ccy.getCurrencyCode()).param("ref", "CAPITALISE:" + rescheduleId).param("entry", cap.entryId()).update();
+            int line = 1;
+            List<Object[]> allocations = new ArrayList<>();
+            for (Arrear a : arrears) {
+                if (a.penalty().signum() > 0) {
+                    allocations.add(new Object[] {a.no(), "PENALTY", a.penalty()});
+                }
+                if (a.interest().signum() > 0) {
+                    allocations.add(new Object[] {a.no(), "INTEREST", a.interest()});
+                }
+            }
+            for (Object[] a : allocations) {
+                jdbc.sql("""
+                        INSERT INTO lending.repayment_allocation (tenant_id, repayment_id, line_no, installment_no, component, amount)
+                        VALUES (tenancy.current_tenant(), :id, :line, :inst, :component, :amount)
+                        """).param("id", repaymentId).param("line", line++).param("inst", a[0]).param("component", a[1])
+                    .param("amount", a[2]).update();
+            }
+        }
+        UUID feeEntry = null;
+        if (fee.signum() > 0) {
+            JournalEntry e = LoanPostingRules.restructureFee(ctx, Money.of(fee, ccy), today, rescheduleId, correlation);
+            journal.post(e, actor);
+            feeEntry = e.entryId();
+        }
+        jdbc.sql("""
+                INSERT INTO lending.loan_capitalisation (tenant_id, reschedule_id, loan_id, schedule_version, business_date, interest,
+                    penalty, fee, repayment_id, fee_entry_id, created_by)
+                VALUES (tenancy.current_tenant(), :r, :loan, :v, :d, :i, :p, :f, :rep, :fe, :a)
+                """).param("r", rescheduleId).param("loan", l.id()).param("v", version).param("d", today).param("i", interest)
+            .param("p", penalty).param("f", fee).param("rep", repaymentId).param("fe", feeEntry).param("a", actor).update();
+        return interest.add(penalty).add(fee);
+    }
+
+    private static String plain(BigDecimal v) {
+        return v.stripTrailingZeros().toPlainString();
+    }
+
     private int latestVersion(UUID loanId) {
         return jdbc.sql("SELECT max(schedule_version) FROM lending.schedule_installment WHERE loan_id = :l").param("l", loanId)
             .query(Integer.class).single();
@@ -291,13 +479,13 @@ public class LoanRescheduleService {
 
     private LoanRow loan(String loanNumber, boolean lock) {
         return jdbc.sql("""
-                SELECT l.loan_id, l.loan_number, l.status, l.currency, v.* FROM lending.loan l
+                SELECT l.loan_id, l.loan_number, l.status, l.branch_code, l.currency, v.* FROM lending.loan l
                   JOIN lending.loan_product_version v ON v.tenant_id = l.tenant_id AND v.version_id = l.product_version_id
                  WHERE l.loan_number = :n
                 """ + (lock ? " FOR UPDATE OF l" : ""))
             .param("n", loanNumber == null ? "" : loanNumber.strip().toUpperCase(Locale.ROOT))
             .query((rs, i) -> new LoanRow(rs.getObject("loan_id", UUID.class), rs.getString("loan_number"), rs.getString("status"),
-                    LoanRepaymentService.product(rs)))
+                    rs.getString("branch_code"), LoanRepaymentService.product(rs)))
             .optional().orElseThrow(() -> new NotFoundException("loan " + loanNumber + " not found"));
     }
 
@@ -310,7 +498,9 @@ public class LoanRescheduleService {
         return new RescheduleView(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4),
                 rs.getObject(5, LocalDate.class), (Integer) rs.getObject(6), rs.getInt(7), prepayment == null ? null : m(prepayment),
                 rs.getString(9), m(rs.getBigDecimal(10)), rs.getString(11), rs.getInt(12), (Integer) rs.getObject(13), rs.getString(14),
-                rs.getObject(15, OffsetDateTime.class), rs.getString(16), rs.getObject(17, OffsetDateTime.class), rs.getString(18), replayed);
+                rs.getObject(15, OffsetDateTime.class), rs.getString(16), rs.getObject(17, OffsetDateTime.class), rs.getString(18), replayed,
+                rs.getBoolean(19), m(rs.getBigDecimal(20)), rs.getBigDecimal(21) == null ? null : m(rs.getBigDecimal(21)),
+                rs.getBigDecimal(22) == null ? null : m(rs.getBigDecimal(22)));
     }
 
     private static ScheduleRow row(int no, LocalDate due, BigDecimal principal, BigDecimal interest) {

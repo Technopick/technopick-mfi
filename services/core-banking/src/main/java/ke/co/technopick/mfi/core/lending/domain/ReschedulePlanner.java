@@ -18,6 +18,7 @@ import ke.co.technopick.mfi.canonical.Money;
  *       interest and penalties stay due.</li>
  *   <li>The instalment accruing today keeps its due date and interest (its accrual depends on
  *       both); only its principal changes.</li>
+ *   <li>A restructure may add principal (capitalised arrears and its fee, ADR-0070), planned with the rest.</li>
  *   <li>Later instalments are planned again with the product's method and rate: a restructure over
  *       {@code instalments} after {@code graceMonths} interest-only months; a prepayment adds the
  *       amount to the accruing instalment's principal (paid from the member's credit on its due
@@ -39,7 +40,23 @@ public final class ReschedulePlanner {
         }
     }
 
-    public record Request(Kind kind, Integer instalments, int graceMonths, BigDecimal prepayment, PrepaymentMode mode) { }
+    /**
+     * @param added principal added by the restructure (capitalised arrears and the restructure fee, ADR-0070), planned
+     *              with the unpaid principal; zero for a prepayment
+     */
+    public record Request(Kind kind, Integer instalments, int graceMonths, BigDecimal prepayment, PrepaymentMode mode,
+                          BigDecimal added) {
+        public Request {
+            added = added == null ? BigDecimal.ZERO : added;
+            if (added.signum() < 0 || (kind == Kind.PREPAYMENT && added.signum() != 0)) {
+                throw new IllegalArgumentException("only a restructure adds principal, and never a negative amount");
+            }
+        }
+
+        public Request(Kind kind, Integer instalments, int graceMonths, BigDecimal prepayment, PrepaymentMode mode) {
+            this(kind, instalments, graceMonths, prepayment, mode, BigDecimal.ZERO);
+        }
+    }
 
     public record Row(int no, LocalDate due, BigDecimal principal, BigDecimal interest) { }
 
@@ -105,7 +122,7 @@ public final class ReschedulePlanner {
             kept = kept.add(c.paidPrincipal());
         }
         BigDecimal paidOnAccruing = accruing == null ? BigDecimal.ZERO : accruing.paidPrincipal();
-        BigDecimal toPlan = total.subtract(kept).subtract(paidOnAccruing);
+        BigDecimal toPlan = total.subtract(kept).subtract(paidOnAccruing).add(r.added());
         if (toPlan.signum() <= 0) {
             throw new IllegalArgumentException("no principal is left to reschedule");
         }

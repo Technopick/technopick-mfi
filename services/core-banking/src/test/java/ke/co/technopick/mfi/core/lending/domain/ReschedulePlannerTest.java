@@ -84,6 +84,24 @@ class ReschedulePlannerTest {
     }
 
     @Test
+    void restructureAddsCapitalisedArrearsAndTheFeeToThePrincipalPlanned() {
+        List<Current> now = schedule(0);
+        BigDecimal added = new BigDecimal("1150.00");   // e.g. 720.00 interest + 200.00 penalties + 230.00 fee
+        Plan plain = ReschedulePlanner.plan(PRODUCT, now, TODAY, new Request(Kind.RESTRUCTURE, 12, 0, null, null));
+        Plan plan = ReschedulePlanner.plan(PRODUCT, now, TODAY, new Request(Kind.RESTRUCTURE, 12, 0, null, null, added));
+        assertEquals(0, new BigDecimal("13150").compareTo(principal(plan.rows())));
+        assertTrue(plan.instalmentAmount().compareTo(plain.instalmentAmount()) > 0);
+        datesRise(plan.rows());
+        for (int i = 0; i < 3; i++) {
+            assertEquals(now.get(i).due(), plan.rows().get(i).due());
+            assertEquals(now.get(i).interest(), plan.rows().get(i).interest());
+        }
+        assertThrows(IllegalArgumentException.class, () -> new Request(Kind.PREPAYMENT, null, 0, BigDecimal.TEN,
+                PrepaymentMode.SHORTEN_TERM, BigDecimal.ONE));
+        assertThrows(IllegalArgumentException.class, () -> new Request(Kind.RESTRUCTURE, 12, 0, null, null, new BigDecimal("-1")));
+    }
+
+    @Test
     void prepaymentShortensTheTermOrLowersTheInstalment() {
         List<Current> now = schedule(2);
         BigDecimal oldInstalment = now.get(3).principal().add(now.get(3).interest());
