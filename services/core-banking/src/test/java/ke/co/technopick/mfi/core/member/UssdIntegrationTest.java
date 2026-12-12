@@ -270,7 +270,7 @@ class UssdIntegrationTest {
         mvc.perform(get("/api/v1/customers/" + cn + "/member-pin").with(staff("teller-1", "TELLER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("LOCKED"))
             .andExpect(jsonPath("$.recentEvents[*].event", hasItem("PIN_LOCKED")))
-            .andExpect(jsonPath("$.recentEvents[*].event", hasItem("PAYMENT_PROMPT")));
+            .andExpect(jsonPath("$.recentEvents[*].event", hasItem("LANGUAGE_CHANGED")));
 
         // Reset: a new approved setup opens a new window; a wrong ID number counts against the limit.
         String reset = requestSetup(cn, "pin-3", "teller-2");
