@@ -27,7 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>SHARE_CAPITAL - members' share capital, equal to the share register (ADR-0040);</li>
  *   <li>TERM_DEPOSIT_PRINCIPAL and TERM_DEPOSIT_INTEREST - fixed deposits held and the interest accrued on them
  *       (ADR-0041);</li>
- *   <li>MEMBER_REFUNDS_PAYABLE - refunds owed to members who have left, not yet paid (ADR-0042).</li>
+ *   <li>MEMBER_REFUNDS_PAYABLE - refunds owed to members who have left, not yet paid (ADR-0042);</li>
+ *   <li>CASH_IN_TRANSIT - cash orders dispatched and not yet received (ADR-0072).</li>
  * </ul>
  * A difference means a posting reached the ledger without its business record (or the reverse),
  * and finance must investigate. Balances are in the account's natural sign.
@@ -157,7 +158,16 @@ public class ReconciliationService {
                                             WHERE p.exit_id = r.exit_id AND p.status = 'APPROVED'))
                   FROM ledger.gl_account a
                  WHERE a.account_code IN (SELECT gl_refunds_payable FROM membership.exit_settings
-                                          UNION SELECT gl_refunds_payable FROM membership.exit_request WHERE status = 'APPROVED'))
+                                          UNION SELECT gl_refunds_payable FROM membership.exit_request WHERE status = 'APPROVED')
+                UNION ALL
+                -- Cash orders (ADR-0072): cash dispatched and not yet received.
+                SELECT 'CASH_IN_TRANSIT', a.account_code, a.currency,
+                       COALESCE((SELECT sum(o.amount) FROM savings.cash_order o
+                                  WHERE o.status = 'DISPATCHED' AND o.gl_cash_in_transit = a.account_code), 0),
+                       (SELECT count(*) FROM savings.cash_order o WHERE o.status = 'DISPATCHED' AND o.gl_cash_in_transit = a.account_code)
+                  FROM ledger.gl_account a
+                 WHERE a.account_code IN (SELECT gl_cash_in_transit FROM savings.cash_order_settings
+                                          UNION SELECT gl_cash_in_transit FROM savings.cash_order))
             SELECT s.check_code, s.account_code, s.currency, s.amount AS subledger, s.items,
                    CASE WHEN a.account_class IN ('ASSET', 'EXPENSE') THEN COALESCE(g.debit_positive, 0)
                         ELSE -COALESCE(g.debit_positive, 0) END AS ledger
