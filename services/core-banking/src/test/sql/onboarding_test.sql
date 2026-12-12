@@ -93,6 +93,39 @@ BEGIN
 END $$;
 \echo PASS OB4 a dry run also stops on rules only the database knows: a penalty of 5 percent a day
 
+-- ---------- OB7 till limits and the calendar are checked with everything else ----------
+DO $$
+DECLARE
+  x jsonb := (SELECT def.d FROM def);
+  msgs text;
+  expected text[] := ARRAY[
+    'max_cash must be an amount above zero',
+    'calendar.sunday_closed must be true or false',
+    'holiday 2027-01-04: must be after the go-live date',
+    'holiday 2027-05-01 appears 2 times',
+    'holiday 2027-07-07: needs a name'];
+  e text;
+BEGIN
+  x := jsonb_set(x, '{tills,0,max_cash}', '-5');
+  x := jsonb_set(x, '{calendar,sunday_closed}', '"yes"');
+  x := jsonb_set(x, '{calendar,holidays}', (x#>'{calendar,holidays}') || '[{"date":"2027-01-04","name":"Go-live day"},
+       {"date":"2027-05-01","name":"Labour Day again"},{"date":"2027-07-07","name":"x"}]'::jsonb);
+  SELECT string_agg(item || ': ' || message, E'\n') INTO msgs FROM onboarding.validate(x) WHERE severity = 'ERROR';
+  FOREACH e IN ARRAY expected LOOP
+    IF msgs IS NULL OR position(e IN msgs) = 0 THEN
+      RAISE EXCEPTION 'TEST FAILED OB7 missing "%" in:%', e, E'\n' || coalesce(msgs, '(no errors)');
+    END IF;
+  END LOOP;
+  x := (SELECT def.d FROM def);
+  x := x #- '{tills,1,max_cash}';
+  x := x #- '{calendar}';
+  IF (SELECT count(*) FROM onboarding.validate(x) WHERE severity = 'WARNING'
+         AND (message LIKE 'till NKR01-T1 has no max_cash%' OR message LIKE 'no public holidays entered%')) <> 2 THEN
+    RAISE EXCEPTION 'TEST FAILED OB7 warnings: %', (SELECT string_agg(message, '; ') FROM onboarding.validate(x) WHERE severity = 'WARNING');
+  END IF;
+END $$;
+\echo PASS OB7 till limits and holidays are checked with the rest of the file; missing ones are warned about
+
 -- ---------- OB5 apply: the tenant, its books and its record; never twice ----------
 DO $$
 DECLARE
@@ -109,7 +142,14 @@ BEGIN
            AND created_by = 'onboarding:Implementation analyst (TEST)' AND approved_by = 'onboarding:Finance manager (TEST)') <> 2
      OR (SELECT requires_subledger FROM ledger.gl_account WHERE tenant_id = t AND account_code = '2110-SAVINGS-CONTROL') IS NOT TRUE
      OR (SELECT penalty_flat FROM lending.loan_product_version WHERE tenant_id = t AND product_code = 'BIASHARA') <> 200
-     OR (SELECT count(*) FROM onboarding.run WHERE tenant_id = t AND file_sha256 = repeat('b', 64)) <> 1 THEN
+     OR (SELECT count(*) FROM onboarding.run WHERE tenant_id = t AND file_sha256 = repeat('b', 64)) <> 1
+     OR (SELECT max_cash FROM savings.till_limit l JOIN savings.till x ON x.tenant_id = l.tenant_id AND x.till_id = l.till_id
+          WHERE l.tenant_id = t AND x.till_code = 'HQ01-T1') <> 500000
+     OR (SELECT count(*) FROM savings.till_limit WHERE tenant_id = t AND updated_by = 'onboarding:Finance manager (TEST)') <> 2
+     OR (SELECT count(*) FROM tenancy.holiday WHERE tenant_id = t AND removed_at IS NULL) <> 6
+     OR (SELECT sunday_closed FROM tenancy.calendar_settings WHERE tenant_id = t) IS NOT FALSE
+     OR (SELECT tenancy.next_business_day(t, date '2027-12-25')) <> date '2027-12-27'
+     OR (s#>>'{created,till_limits}')::int <> 2 OR (s#>>'{created,holidays}')::int <> 6 THEN
     RAISE EXCEPTION 'TEST FAILED OB5 created %', s;
   END IF;
   BEGIN
@@ -128,7 +168,7 @@ BEGIN
     RAISE EXCEPTION 'TEST FAILED OB5 the session is left bound to %', current_setting('app.tenant_id', true);
   END IF;
 END $$;
-\echo PASS OB5 apply creates the tenant, books, periods, approved products and a run record; never twice; record immutable
+\echo PASS OB5 apply creates the tenant, books, periods, approved products, till limits, holidays and a run record; never twice; record immutable
 
 -- ---------- OB6 the new tenant is isolated, and the application cannot onboard ----------
 -- (the application role sees even tenancy.tenant only for its bound tenant, so look the id up here)
