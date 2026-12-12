@@ -1604,6 +1604,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/member/accounts/{accountNumber}/statement.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Member_statementPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/member/loans/{loanNumber}": {
         parameters: {
             query?: never;
@@ -2932,6 +2948,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/savings/accounts/{accountNumber}/statement.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SavingsAccount_statementPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/accounts/{accountNumber}/statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SavingsAccount_issuedStatements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/savings/cash-transfers": {
         parameters: {
             query?: never;
@@ -2988,6 +3036,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["Till_denominations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/statements/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Statement_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/statements/{reference}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Statement_byReference"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5771,6 +5851,29 @@ export interface components {
         StatementExplainRequest: {
             lineNos: number[];
             note: string;
+        };
+        StatementIssue: {
+            accountNumber?: string;
+            /** @enum {string} */
+            channel?: "STAFF" | "MEMBER";
+            closingBalance?: string;
+            customerName?: string;
+            /** Format: date */
+            from?: string;
+            /** Format: date-time */
+            issuedAt?: string;
+            issuedBy?: string;
+            /** Format: int32 */
+            lines?: number;
+            openingBalance?: string;
+            /** Format: int32 */
+            pages?: number;
+            reference?: string;
+            sha256?: string;
+            /** Format: date */
+            to?: string;
+            totalCredits?: string;
+            totalDebits?: string;
         };
         StatementLedgerItem: {
             amount?: string;
@@ -8848,6 +8951,31 @@ export interface operations {
             };
         };
     };
+    Member_statementPdf: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                accountNumber: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
     Member_loan: {
         parameters: {
             query?: never;
@@ -11080,6 +11208,53 @@ export interface operations {
             };
         };
     };
+    SavingsAccount_statementPdf: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                accountNumber: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    SavingsAccount_issuedStatements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountNumber: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementIssue"][];
+                };
+            };
+        };
+    };
     Till_pendingTransfers: {
         parameters: {
             query?: never;
@@ -11170,6 +11345,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Denomination"][];
+                };
+            };
+        };
+    };
+    Statement_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/pdf": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementIssue"];
+                };
+            };
+        };
+    };
+    Statement_byReference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementIssue"];
                 };
             };
         };

@@ -10,6 +10,7 @@ import { formatMoney, isAmount } from "../money";
 import { MyTill, TillApprovals, TillLimits } from "./TillPanels";
 import { VaultCounts } from "./VaultPanels";
 import { CloseAccountPanel } from "./AccountClosurePages";
+import { StatementPdfButton } from "./StatementPages";
 
 type Account = Schemas["SavingsAccountView"];
 type Txn = Schemas["TellerTransactionView"];
@@ -160,6 +161,7 @@ export function AccountPage() {
           <label>To<input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></label>
           <button type="submit">Show</button>
         </form>
+        <StatementPdfButton accountNumber={a.accountNumber ?? ""} from={applied.from} to={applied.to} />
         <ProblemBox problem={statement.error} />
         {statement.loading ? <Loading /> : s && (
           <>

@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { ApiTestProvider } from "./api/ApiContext";
-import type { Api } from "./api/client";
+import type { Api, Download } from "./api/client";
 import { TestAuthContext } from "./auth/AuthContext";
 import type { Session } from "./auth/session";
 import { routes } from "./routes";
@@ -24,6 +24,8 @@ export function fakeApi(handlers: Record<string, (body?: unknown) => unknown>, d
     get: <T,>(path: string) => handle("GET", path) as Promise<T>,
     post: <T,>(path: string, body?: unknown) => handle("POST", path, body) as Promise<T>,
     put: <T,>(path: string, body?: unknown) => handle("PUT", path, body) as Promise<T>,
+    download: (path: string) => handle("GET", path) as Promise<Download>,
+    upload: <T,>(path: string, file: Blob) => handle("POST", path, file) as Promise<T>,
   };
   return { api, calls };
 }

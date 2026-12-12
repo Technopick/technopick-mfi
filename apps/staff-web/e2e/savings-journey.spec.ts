@@ -127,6 +127,19 @@ test("a teller day: till, deposit, approved withdrawal, vault transfer and closi
   await teller.goto(`/accounts/${account}`);
   await expect(teller.getByText("KES 35,000.00").first()).toBeVisible();
 
+  // PDF statement (ADR-0060): the teller downloads it; it is entered in the register, and a manager
+  // uploading exactly that file is told it is genuine.
+  const [pdf] = await Promise.all([
+    teller.waitForEvent("download"),
+    teller.getByRole("button", { name: "Download PDF statement" }).click(),
+  ]);
+  await expect(teller.getByRole("status").filter({ hasText: /ST-[A-Z2-9]{10} issued/ })).toBeVisible();
+  expect(pdf.suggestedFilename()).toMatch(new RegExp(`^statement-${account}-.*\\.pdf$`));
+  await manager.goto("/statements/check");
+  await manager.getByLabel("Statement PDF").setInputFiles(await pdf.path());
+  await manager.getByRole("button", { name: "Check file" }).click();
+  await expect(manager.getByText("Genuine: this file matches the register")).toBeVisible();
+
   // Member exit (ADR-0042): finance sets the notice period (none on this TEST-ONLY stack); the member
   // with shares is told to transfer them first; a new member with nothing outstanding asks to leave,
   // and the supervisor approves.

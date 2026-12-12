@@ -6827,6 +6827,65 @@
         ],
         "type": "object"
       },
+      "StatementIssue": {
+        "properties": {
+          "accountNumber": {
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "STAFF",
+              "MEMBER"
+            ],
+            "type": "string"
+          },
+          "closingBalance": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "from": {
+            "format": "date",
+            "type": "string"
+          },
+          "issuedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "issuedBy": {
+            "type": "string"
+          },
+          "lines": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "openingBalance": {
+            "type": "string"
+          },
+          "pages": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "to": {
+            "format": "date",
+            "type": "string"
+          },
+          "totalCredits": {
+            "type": "string"
+          },
+          "totalDebits": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "StatementLedgerItem": {
         "properties": {
           "amount": {
@@ -11995,6 +12054,55 @@
         ]
       }
     },
+    "/api/v1/member/accounts/{accountNumber}/statement.pdf": {
+      "get": {
+        "operationId": "Member_statementPdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "accountNumber",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "byte",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "member-controller"
+        ]
+      }
+    },
     "/api/v1/member/loans/{loanNumber}": {
       "get": {
         "operationId": "Member_loan",
@@ -15156,6 +15264,88 @@
         ]
       }
     },
+    "/api/v1/savings/accounts/{accountNumber}/statement.pdf": {
+      "get": {
+        "operationId": "SavingsAccount_statementPdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "accountNumber",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "byte",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "savings-account-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/accounts/{accountNumber}/statements": {
+      "get": {
+        "operationId": "SavingsAccount_issuedStatements",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "accountNumber",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StatementIssue"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "savings-account-controller"
+        ]
+      }
+    },
     "/api/v1/savings/cash-transfers": {
       "get": {
         "operationId": "Till_pendingTransfers",
@@ -15292,6 +15482,67 @@
         },
         "tags": [
           "till-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/statements/verify": {
+      "post": {
+        "operationId": "Statement_verify",
+        "requestBody": {
+          "content": {
+            "application/pdf": {
+              "schema": {
+                "format": "byte",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementIssue"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "statement-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/statements/{reference}": {
+      "get": {
+        "operationId": "Statement_byReference",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reference",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementIssue"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "statement-controller"
         ]
       }
     },

@@ -120,7 +120,7 @@ describe("screens", () => {
     const { api } = fakeApi({});
     renderAt("/", session("teller-1", "TELLER"), api);
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Customers", "Teller", "Member shares", "Fixed deposits", "Members leaving", "Account closures", "Loan schedule"]);
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Customers", "Teller", "Member shares", "Fixed deposits", "Members leaving", "Account closures", "Check a statement", "Loan schedule"]);
   });
 
   it("validates the amount locally and sends it as a string with an idempotency key", async () => {
@@ -198,6 +198,7 @@ describe("screens", () => {
       "GET /api/v1/savings/accounts/2000000014/statement": () => ({ from: "2026-10-20", to: "2026-11-19", currency: "KES",
         openingBalance: "0.00", closingBalance: "100000.00", totalDebits: "0.00", totalCredits: "100000.00", lines: [] }),
       "POST /api/v1/savings/teller/transactions": (body) => ({ ...(body as object), status: "PENDING_APPROVAL", currency: "KES" }),
+      "GET /api/v1/savings/accounts/2000000014/statements": () => [],
       "GET /api/v1/savings/accounts/2000000014/closure-quote": () => ({ accountNumber: "2000000014", currency: "KES",
         balance: "100000.00", interestGross: "0.00", interestTax: "0.00", payout: "100000.00", blockers: [], payoutAccounts: [] }),
     }, 30); // real latency, so a refresh is visible to the UI
@@ -226,6 +227,7 @@ describe("screens", () => {
       "GET /api/v1/savings/accounts/2000000022": () => account,
       "GET /api/v1/savings/accounts/2000000022/statement": () => ({ from: "2026-11-01", to: "2026-11-30", currency: "KES",
         openingBalance: "0.00", closingBalance: "20000.00", totalDebits: "0.00", totalCredits: "20000.00", lines: [] }),
+      "GET /api/v1/savings/accounts/2000000022/statements": () => [],
       "GET /api/v1/savings/accounts/2000000022/closure-quote": () => ({ accountNumber: "2000000022", currency: "KES",
         balance: "20000.00", interestGross: "6.58", interestTax: "0.99", payout: "20005.59", blockers: [],
         payoutAccounts: ["2000000014"] }),
@@ -1733,5 +1735,71 @@ describe("screens", () => {
     expect((await screen.findByRole("status")).textContent).toContain("Trail broken at record 2");
     expect(await screen.findByText("/api/v1/customers?q=***")).toBeTruthy();
     expect(screen.getByText("403").closest("tr")?.className).toBe("attention");
+  });
+
+  it("downloads a PDF statement for the period shown and lists it in the register", async () => {
+    const account = { accountNumber: "2000000030", customerNumber: "CU26-0000003", customerName: "Wanjiru Kamau",
+      productName: "Savings", currency: "KES", status: "ACTIVE", ledgerBalance: "5000.00", heldAmount: "0.00",
+      availableBalance: "5000.00" };
+    const issue = { reference: "ST-ABCDEFGH23", accountNumber: "2000000030", customerNumber: "CU26-0000003",
+      customerName: "Wanjiru Kamau", currency: "KES", from: "2026-11-01", to: "2026-11-30", openingBalance: "0.00",
+      totalDebits: "0.00", totalCredits: "5000.00", closingBalance: "5000.00", lines: 1, pages: 1, channel: "STAFF",
+      issuedBy: "user:teller-1", issuedAt: "2026-12-12T08:00:00Z" };
+    let issued = false;
+    const { api, calls } = fakeApi({
+      "GET /api/v1/savings/accounts/2000000030": () => account,
+      "GET /api/v1/savings/accounts/2000000030/statement": () => ({ from: "2026-11-12", to: "2026-12-12", currency: "KES",
+        openingBalance: "0.00", closingBalance: "5000.00", totalDebits: "0.00", totalCredits: "5000.00", lines: [] }),
+      "GET /api/v1/savings/accounts/2000000030/statement?from=2026-11-01&to=2026-11-30": () => ({ from: "2026-11-01",
+        to: "2026-11-30", currency: "KES", openingBalance: "0.00", closingBalance: "5000.00", totalDebits: "0.00",
+        totalCredits: "5000.00", lines: [] }),
+      "GET /api/v1/savings/accounts/2000000030/statements": () => (issued ? [issue] : []),
+      "GET /api/v1/savings/accounts/2000000030/statement.pdf?from=2026-11-01&to=2026-11-30": () => {
+        issued = true;
+        return { blob: new Blob(["%PDF-1.7"]), filename: "statement.pdf", reference: "ST-ABCDEFGH23" };
+      },
+      "GET /api/v1/savings/accounts/2000000030/closure-quote": () => ({ accountNumber: "2000000030", currency: "KES",
+        balance: "5000.00", interestGross: "0.00", interestTax: "0.00", payout: "5000.00", blockers: [], payoutAccounts: [] }),
+    });
+    renderAt("/accounts/2000000030", session("teller-1", "TELLER"), api);
+    await userEvent.type(await screen.findByLabelText("From"), "2026-11-01");
+    await userEvent.type(screen.getByLabelText("To"), "2026-11-30");
+    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    await userEvent.click(screen.getByRole("button", { name: /download pdf statement/i }));
+    expect((await screen.findByRole("status")).textContent).toMatch(/ST-ABCDEFGH23 issued/);
+    expect(await screen.findByText(/PDF statements issued for this account \(1\)/)).toBeTruthy();
+    expect(calls.some((c) => c.path.includes("statement.pdf?from=2026-11-01&to=2026-11-30"))).toBe(true);
+  });
+
+  it("checks an uploaded statement against the register and says when it does not match", async () => {
+    const issue = { reference: "ST-ABCDEFGH23", accountNumber: "2000000030", customerNumber: "CU26-0000003",
+      customerName: "Wanjiru Kamau", currency: "KES", from: "2026-11-01", to: "2026-11-30", openingBalance: "0.00",
+      totalDebits: "0.00", totalCredits: "5000.00", closingBalance: "5000.00", lines: 1, pages: 1, channel: "STAFF",
+      issuedBy: "user:teller-1", issuedAt: "2026-12-12T08:00:00Z" };
+    let genuine = true;
+    const { api, calls } = fakeApi({
+      "POST /api/v1/savings/statements/verify": () => {
+        if (genuine) return issue;
+        throw new ApiError({ status: 404, title: "Not Found",
+          detail: "this file does not match any statement we issued; it may have been altered" });
+      },
+      "GET /api/v1/savings/statements/ST-ABCDEFGH23": () => issue,
+    });
+    renderAt("/statements/check", session("bm-1", "BRANCH_MANAGER"), api);
+    const pdf = new File(["%PDF-1.7"], "statement.pdf", { type: "application/pdf" });
+    await userEvent.upload(await screen.findByLabelText("Statement PDF"), pdf);
+    await userEvent.click(screen.getByRole("button", { name: "Check file" }));
+    expect(await screen.findByText(/Genuine: this file matches the register/)).toBeTruthy();
+    expect(screen.getByText("KES 5,000.00", { selector: "strong *, strong" })).toBeTruthy();
+    expect(calls.find((c) => c.method === "POST")?.body).toBe(pdf);
+
+    genuine = false;
+    await userEvent.click(screen.getByRole("button", { name: "Check file" }));
+    expect(await screen.findByText(/may have been altered/)).toBeTruthy();
+    expect(screen.queryByText(/Genuine/)).toBeNull();
+
+    await userEvent.type(screen.getByLabelText("Reference"), "ST-ABCDEFGH23");
+    await userEvent.click(screen.getByRole("button", { name: "Look up" }));
+    expect(await screen.findByText("Register entry")).toBeTruthy();
   });
 });

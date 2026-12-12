@@ -14,6 +14,7 @@ import { DividendsPage, SharesPage } from "./pages/SharePages";
 import { FixedDepositsPage } from "./pages/FixedDepositsPage";
 import { MemberExitsPage } from "./pages/MemberExitsPage";
 import { AccountClosuresPage } from "./pages/AccountClosurePages";
+import { StatementCheckPage } from "./pages/StatementPages";
 import { CalendarPage } from "./pages/CalendarPage";
 import { LoanLimitsPage } from "./pages/LoanLimitPages";
 import { GuarantorCallsPage } from "./pages/GuarantorCallPages";
@@ -56,6 +57,7 @@ export const routes: RouteObject[] = [
       { path: "fixed-deposits", element: <FixedDepositsPage /> },
       { path: "member-exits", element: <MemberExitsPage /> },
       { path: "account-closures", element: <AccountClosuresPage /> },
+      { path: "statements/check", element: <StatementCheckPage /> },
       { path: "calendar", element: <CalendarPage /> },
       { path: "loan-limits", element: <LoanLimitsPage /> },
       { path: "guarantor-calls", element: <GuarantorCallsPage /> },
