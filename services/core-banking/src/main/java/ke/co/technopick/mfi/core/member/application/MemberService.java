@@ -15,6 +15,7 @@ import ke.co.technopick.mfi.core.lending.application.LoanSettlementService;
 import ke.co.technopick.mfi.core.lending.application.LoanSettlementService.SettlementQuote;
 import ke.co.technopick.mfi.core.payments.application.MpesaStkService;
 import ke.co.technopick.mfi.core.savings.application.SavingsAccountService;
+import ke.co.technopick.mfi.core.savings.application.StatementPdfService;
 import ke.co.technopick.mfi.core.savings.application.SavingsAccountService.SavingsAccountView;
 import ke.co.technopick.mfi.core.savings.application.SavingsAccountService.SavingsStatement;
 import ke.co.technopick.mfi.core.tenancy.persistence.TenantSession;
@@ -53,11 +54,12 @@ public class MemberService {
     private final LoanOriginationService loans;
     private final LoanSettlementService settlements;
     private final MpesaStkService stk;
+    private final StatementPdfService pdfs;
     private final int promptsPerWindow;
     private final int windowMinutes;
 
     public MemberService(JdbcClient jdbc, TenantSession session, SavingsAccountService savings, LoanOriginationService loans,
-                         LoanSettlementService settlements, MpesaStkService stk,
+                         LoanSettlementService settlements, MpesaStkService stk, StatementPdfService pdfs,
                          @Value("${mfi.member.payment-prompts-per-window:3}") int promptsPerWindow,
                          @Value("${mfi.member.payment-prompt-window-minutes:10}") int windowMinutes) {
         this.jdbc = jdbc;
@@ -66,6 +68,7 @@ public class MemberService {
         this.loans = loans;
         this.settlements = settlements;
         this.stk = stk;
+        this.pdfs = pdfs;
         this.promptsPerWindow = promptsPerWindow;
         this.windowMinutes = windowMinutes;
     }
@@ -131,6 +134,17 @@ public class MemberService {
             throw new NotFoundException("account not found");
         }
         return savings.statement(tenantId, accountNumber, from, to);
+    }
+
+    /** The member's own statement as a registered PDF (ADR-0060). */
+    @Transactional
+    public StatementPdfService.IssuedPdf statementPdf(UUID tenantId, String customerNumber, String accountNumber, LocalDate from,
+                                                      LocalDate to, String actor) {
+        Member me = member(tenantId, customerNumber);
+        if (!ownsAccount(me, accountNumber)) {
+            throw new NotFoundException("account not found");
+        }
+        return pdfs.issue(tenantId, accountNumber, from, to, StatementPdfService.Channel.MEMBER, actor);
     }
 
     @Transactional(readOnly = true)

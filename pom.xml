@@ -34,6 +34,7 @@
     <assertj.version>3.27.6</assertj.version>
     <jqwik.version>1.9.3</jqwik.version>
     <archunit.version>1.4.1</archunit.version>
+    <pdfbox.version>3.0.7</pdfbox.version>
 
     <maven-compiler.version>3.14.1</maven-compiler.version>
     <maven-surefire.version>3.5.4</maven-surefire.version>
@@ -80,6 +81,11 @@
         <groupId>net.jqwik</groupId>
         <artifactId>jqwik</artifactId>
         <version>${jqwik.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.pdfbox</groupId>
+        <artifactId>pdfbox</artifactId>
+        <version>${pdfbox.version}</version>
       </dependency>
       <dependency>
         <groupId>com.tngtech.archunit</groupId>

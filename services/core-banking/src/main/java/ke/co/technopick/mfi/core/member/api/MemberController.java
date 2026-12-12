@@ -10,7 +10,9 @@ import ke.co.technopick.mfi.core.member.application.MemberService.MemberOverview
 import ke.co.technopick.mfi.core.member.application.MemberService.MemberPayment;
 import ke.co.technopick.mfi.core.member.application.MemberService.MemberPaymentRequest;
 import ke.co.technopick.mfi.core.savings.application.SavingsAccountService.SavingsStatement;
+import ke.co.technopick.mfi.core.web.PdfDownload;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -57,6 +59,15 @@ public class MemberController {
                                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         String me = me();
         return service.statement(caller.tenantId(), me, accountNumber, from, to);
+    }
+
+    @GetMapping(path = "/accounts/{accountNumber}/statement.pdf", produces = "application/pdf")
+    public ResponseEntity<byte[]> statementPdf(@PathVariable String accountNumber,
+                                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        String me = me();
+        var issued = service.statementPdf(caller.tenantId(), me, accountNumber, from, to, caller.actor());
+        return PdfDownload.of(issued.pdf(), issued.filename(), issued.issue().reference());
     }
 
     @GetMapping("/loans/{loanNumber}")

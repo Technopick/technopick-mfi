@@ -10,7 +10,10 @@ import ke.co.technopick.mfi.core.savings.application.SavingsAccountService;
 import ke.co.technopick.mfi.core.savings.application.SavingsAccountService.SavingsAccountOpened;
 import ke.co.technopick.mfi.core.savings.application.SavingsAccountService.SavingsAccountView;
 import ke.co.technopick.mfi.core.savings.application.SavingsAccountService.SavingsStatement;
+import ke.co.technopick.mfi.core.savings.application.StatementPdfService;
+import ke.co.technopick.mfi.core.web.PdfDownload;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,10 +34,12 @@ public class SavingsAccountController {
                                         @NotBlank @Size(max = 16) String branchCode) { }
 
     private final SavingsAccountService service;
+    private final StatementPdfService pdfs;
     private final CurrentCaller caller;
 
-    public SavingsAccountController(SavingsAccountService service, CurrentCaller caller) {
+    public SavingsAccountController(SavingsAccountService service, StatementPdfService pdfs, CurrentCaller caller) {
         this.service = service;
+        this.pdfs = pdfs;
         this.caller = caller;
     }
 
@@ -55,6 +60,22 @@ public class SavingsAccountController {
     @PreAuthorize("hasAnyRole('TELLER', 'LOAN_OFFICER', 'OPERATIONS', 'BRANCH_MANAGER', 'SUPERVISOR')")
     public SavingsAccountView get(@PathVariable String accountNumber) {
         return service.view(caller.tenantId(), accountNumber);
+    }
+
+    @GetMapping(path = "/{accountNumber}/statement.pdf", produces = "application/pdf")
+    @PreAuthorize("hasAnyRole('TELLER', 'LOAN_OFFICER', 'OPERATIONS', 'BRANCH_MANAGER', 'SUPERVISOR')")
+    public ResponseEntity<byte[]> statementPdf(@PathVariable String accountNumber,
+                                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        StatementPdfService.IssuedPdf issued = pdfs.issue(caller.tenantId(), accountNumber, from, to, StatementPdfService.Channel.STAFF,
+                caller.actor());
+        return PdfDownload.of(issued.pdf(), issued.filename(), issued.issue().reference());
+    }
+
+    @GetMapping("/{accountNumber}/statements")
+    @PreAuthorize("hasAnyRole('TELLER', 'LOAN_OFFICER', 'OPERATIONS', 'BRANCH_MANAGER', 'SUPERVISOR')")
+    public List<StatementPdfService.StatementIssue> issuedStatements(@PathVariable String accountNumber) {
+        return pdfs.ofAccount(caller.tenantId(), accountNumber);
     }
 
     @GetMapping("/{accountNumber}/statement")
