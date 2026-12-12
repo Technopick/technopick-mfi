@@ -257,6 +257,15 @@ UPDATE ledger.accounting_period SET status = 'CLOSED', closed_by = 'test'
  WHERE tenant_id = '00000000-0000-0000-0000-0000000000c9' AND period_id BETWEEN '2025-12' AND '2026-11';
 SQL
 PGPASSWORD="$APP_PW" psql -h "${MFI_APP_HOST:-${PGHOST:-localhost}}" -U mfi_app -d "$DB" -f "$HERE/year_end_test.sql"
+echo "== appropriation tests (owner adds TEST reserve accounts to tenant C, then mfi_app)"
+psql -v ON_ERROR_STOP=1 -q -d "$DB" <<'SQL'
+INSERT INTO ledger.gl_account (tenant_id, account_code, name, account_class, currency, requires_subledger) VALUES
+ ('00000000-0000-0000-0000-0000000000c9', '3500-YE-STATUTORY', 'TEST statutory reserve', 'EQUITY', 'KES', false),
+ ('00000000-0000-0000-0000-0000000000c9', '3600-YE-EDUCATION', 'TEST education fund', 'EQUITY', 'KES', false),
+ ('00000000-0000-0000-0000-0000000000c9', '3700-YE-GENERAL', 'TEST general reserve', 'EQUITY', 'KES', false),
+ ('00000000-0000-0000-0000-0000000000c9', '2700-YE-HONORARIA', 'TEST honoraria payable', 'LIABILITY', 'KES', false);
+SQL
+PGPASSWORD="$APP_PW" psql -h "${MFI_APP_HOST:-${PGHOST:-localhost}}" -U mfi_app -d "$DB" -f "$HERE/appropriation_test.sql"
 
 echo "== till limit and denomination tests (owner sets up TEST tenant D, then mfi_app)"
 psql -v ON_ERROR_STOP=1 -q -d "$DB" <<'SQL'

@@ -2,10 +2,12 @@ package ke.co.technopick.mfi.core.accounting;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -107,6 +109,12 @@ class YearEndCloseIntegrationTest {
         assertEquals(0, r.getExitCode(), r.getStderr());
         owner().update("INSERT INTO ledger.gl_account (tenant_id, account_code, name, account_class, currency) VALUES (?::uuid, ?, "
                 + "'Retained earnings', 'EQUITY', 'KES')", T, RE);
+        owner().update("""
+                INSERT INTO ledger.gl_account (tenant_id, account_code, name, account_class, currency) VALUES
+                  (?::uuid, '3200-STATUTORY-RESERVE', 'Statutory reserve (TEST)', 'EQUITY', 'KES'),
+                  (?::uuid, '3300-EDUCATION-FUND', 'Education fund (TEST)', 'EQUITY', 'KES'),
+                  (?::uuid, '2800-HONORARIA-PAYABLE', 'Honoraria payable (TEST)', 'LIABILITY', 'KES')
+                """, T, T, T);
     }
 
     String request(String key, int year, String account, int expected) throws Exception {
@@ -211,5 +219,99 @@ class YearEndCloseIntegrationTest {
             .andExpect(jsonPath("$[0].status").value("POSTED")).andExpect(jsonPath("$[1].status").value("REJECTED"));
         mvc.perform(post("/api/v1/end-of-day/run").with(OPS)).andExpect(status().isOk())
             .andExpect(jsonPath("$.reconciliationDifferences").value(0));
+
+        appropriate(net);
+    }
+
+    String appropriation(String key, String lines, int expected) throws Exception {
+        return mvc.perform(post(A).with(FIN1).contentType(MediaType.APPLICATION_JSON).content("""
+                {"idempotencyKey":"%s","fiscalYear":2026,"branchCode":"NBO01","resolution":"AGM 2027 resolution 4 (TEST)","lines":[%s]}
+                """.formatted(key, lines))).andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
+    }
+
+    static String line(String purpose, String account, String amount, String text) {
+        return "{\"purpose\":\"%s\",\"accountCode\":\"%s\",\"amount\":%s,\"narrative\":\"%s\"}".formatted(purpose, account, amount, text);
+    }
+
+    static final String A = "/api/v1/accounting/appropriations";
+    static final String SR = "3200-STATUTORY-RESERVE";
+
+    /** Increment 62 (ADR-0062): the closed 2026 result appropriated to the statutory reserve and as resolved. */
+    void appropriate(String net) throws Exception {
+        BigDecimal surplus = new BigDecimal(net);
+        assertTrue(surplus.signum() > 0, "the TEST-ONLY book is expected to make a surplus in 2026: " + net);
+        String minimum = surplus.multiply(new BigDecimal("20")).setScale(0, java.math.RoundingMode.CEILING).movePointLeft(2).toPlainString();
+
+        // Settings: finance only; an equity account of its own (not a liability, not retained earnings); 20% by default.
+        String settings = "{\"statutoryReserveAccount\":\"%s\",\"statutoryPct\":20}";
+        mvc.perform(put(A + "/settings").with(SUP).contentType(MediaType.APPLICATION_JSON).content(settings.formatted(SR)))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(A + "/settings").with(FIN1)).andExpect(status().isOk()).andExpect(jsonPath("$.configured").value(false))
+            .andExpect(jsonPath("$.statutoryPct").value("20.00"));
+        mvc.perform(put(A + "/settings").with(FIN1).contentType(MediaType.APPLICATION_JSON).content(settings.formatted("2800-HONORARIA-PAYABLE")))
+            .andExpect(status().isBadRequest());
+        mvc.perform(put(A + "/settings").with(FIN1).contentType(MediaType.APPLICATION_JSON).content(settings.formatted(RE)))
+            .andExpect(status().is(422)).andExpect(jsonPath("$.code").value("APPROPRIATION_SETTINGS"));
+        mvc.perform(put(A + "/settings").with(FIN1).contentType(MediaType.APPLICATION_JSON).content(settings.formatted(SR)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.statutoryReserveAccount").value(SR))
+            .andExpect(jsonPath("$.updatedBy").value("user:fin-1"));
+
+        // Preview: the closed result and the statutory minimum; an open year cannot be appropriated.
+        mvc.perform(get(A + "/preview?fiscalYear=2026").with(SUP)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.closed").value(true)).andExpect(jsonPath("$.netResult").value(net))
+            .andExpect(jsonPath("$.statutoryMinimum").value(minimum)).andExpect(jsonPath("$.retainedEarningsBalance").value(net))
+            .andExpect(jsonPath("$.blockers").isEmpty());
+        mvc.perform(get(A + "/preview?fiscalYear=2027").with(FIN1)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.closed").value(false)).andExpect(jsonPath("$.blockers[0]").value(containsString("not closed")));
+
+        // Requests: too little to the statutory reserve, or more than retained earnings holds, is refused.
+        String shortOne = new BigDecimal(minimum).subtract(new BigDecimal("0.01")).toPlainString();
+        assertTrue(appropriation("ap-1", line("STATUTORY_RESERVE", SR, shortOne, "Statutory reserve"), 409).contains("statutory reserve"));
+        String tooMuch = surplus.add(BigDecimal.ONE).toPlainString();
+        assertTrue(appropriation("ap-2", line("STATUTORY_RESERVE", SR, tooMuch, "Statutory reserve"), 409).contains("cannot be appropriated"));
+        String good = appropriation("ap-3", String.join(",", line("STATUTORY_RESERVE", SR, minimum, "Statutory reserve 20%"),
+                line("OTHER_RESERVE", "3300-EDUCATION-FUND", "100.00", "Education fund"),
+                line("PAYABLE", "2800-HONORARIA-PAYABLE", "50.00", "Honoraria")), 200);
+        String id = JsonPath.read(good, "$.appropriationId");
+        BigDecimal total = new BigDecimal(minimum).add(new BigDecimal("150.00"));
+        assertEquals(total.setScale(2).toPlainString(), JsonPath.read(good, "$.total"));
+        assertEquals(3, JsonPath.<List<?>>read(good, "$.lines").size());
+        assertEquals(id, JsonPath.read(appropriation("ap-3", line("STATUTORY_RESERVE", SR, minimum, "x"), 200), "$.appropriationId"));
+        appropriation("ap-4", line("STATUTORY_RESERVE", SR, minimum, "Statutory reserve"), 409);
+
+        // The requester cannot approve; a second finance user posts one entry on the business date.
+        mvc.perform(post(A + "/" + id + "/approve").with(FIN1)).andExpect(status().isForbidden());
+        String posted = mvc.perform(post(A + "/" + id + "/approve").with(FIN2)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("POSTED")).andExpect(jsonPath("$.decidedBy").value("user:fin-2"))
+            .andReturn().getResponse().getContentAsString();
+        Map<String, Object> entry = owner().queryForMap("""
+                SELECT e.source, e.business_date = b.current_date_ AS today FROM ledger.journal_entry e
+                  JOIN tenancy.business_date b ON b.tenant_id = e.tenant_id WHERE e.entry_id = ?::uuid
+                """, (String) JsonPath.read(posted, "$.entryId"));
+        assertEquals("APPROPRIATION", entry.get("source"));
+        assertEquals(Boolean.TRUE, entry.get("today"));
+        BigDecimal retained = owner().queryForObject("SELECT ledger.credit_balance(?::uuid, ?)", BigDecimal.class, T, RE);
+        assertEquals(0, surplus.subtract(total).compareTo(retained));
+        assertEquals(0, new BigDecimal(minimum).compareTo(owner().queryForObject("SELECT ledger.credit_balance(?::uuid, ?)",
+                BigDecimal.class, T, SR)));
+        mvc.perform(get(A + "/preview?fiscalYear=2026").with(FIN1)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.alreadyAppropriated").value(true)).andExpect(jsonPath("$.statutoryReserveBalance").value(minimum));
+        appropriation("ap-5", line("STATUTORY_RESERVE", SR, minimum, "Again"), 409);
+        mvc.perform(get(A).with(SUP)).andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("POSTED"))
+            .andExpect(jsonPath("$[0].lines[2].accountName").value("Honoraria payable (TEST)"));
+
+        // Nothing comes out of the statutory reserve (Co-operative Societies Rules, rule 37(3)).
+        assertThrows(Exception.class, () -> owner().execute("""
+                BEGIN;
+                INSERT INTO ledger.journal_entry (tenant_id, entry_id, idempotency_key, business_date, source, correlation_id, actor)
+                SELECT tenant_id, '7e000000-0000-0000-0000-000000000001', 'withdraw-reserve', current_date_, 'MANUAL', 'x', 'test'
+                  FROM tenancy.business_date WHERE tenant_id = '%1$s';
+                INSERT INTO ledger.journal_line (tenant_id, entry_id, line_no, account_code, side, amount, currency, branch_code) VALUES
+                  ('%1$s', '7e000000-0000-0000-0000-000000000001', 1, '%2$s', 'D', 10, 'KES', 'NBO01'),
+                  ('%1$s', '7e000000-0000-0000-0000-000000000001', 2, '1000-VAULT-NBO01', 'C', 10, 'KES', 'NBO01');
+                COMMIT;
+                """.formatted(T, SR)));
+        mvc.perform(get("/api/v1/accounting/balance-sheet?asOf=2027-01-01").with(FIN1)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.totals[0].balanced").value(true));
     }
 }
