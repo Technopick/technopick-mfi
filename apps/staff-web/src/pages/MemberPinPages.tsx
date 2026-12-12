@@ -36,6 +36,7 @@ const EVENT_TEXT: Record<string, string> = {
   PAYMENT_PROMPT: "M-Pesa payment prompt",
   PAYMENT_REFUSED: "Payment refused",
   SESSION_EXPIRED: "Session expired",
+  LANGUAGE_CHANGED: "Language changed",
 };
 
 function SetupDecision({ setup, onDone }: { setup: Setup; onDone: (s: Setup) => void }) {

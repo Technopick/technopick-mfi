@@ -244,6 +244,24 @@ class UssdIntegrationTest {
         starts("END Wrong PIN. 2 attempts left", ussd("s8", phone, "4826"));
         starts("CON 1. Balances", ussd("s9", phone, "7391"));
 
+        // Kiswahili (ADR-0073): option 7 switches the member's language for USSD and SMS; every screen follows it.
+        starts("END Lugha yako sasa ni Kiswahili", ussd("s9a", phone, "7391*7"));
+        assertEquals("sw", owner().queryForObject("""
+                SELECT p.language FROM notify.member_preference p JOIN customer.customer c
+                    ON c.tenant_id = p.tenant_id AND c.customer_id = p.customer_id
+                 WHERE p.tenant_id = ?::uuid AND c.customer_number = ?
+                """, String.class, T, cn));
+        starts("CON Karibu ", ussd("s9b", phone, ""));
+        starts("CON 1. Salio\n2. Taarifa fupi", ussd("s9b", phone, "7391"));
+        starts("END Salio linalopatikana:", ussd("s9b", phone, "7391*1"));
+        starts("CON Weka kiasi cha kulipa", ussd("s9c", phone, "7391*4"));
+        starts("END Chaguo si sahihi. Tafadhali piga tena.", ussd("s9d", phone, "7391*9"));
+        starts("END Your language is now English", ussd("s9e", phone, "7391*7"));
+        starts("CON 1. Balances", ussd("s9f", phone, "7391"));
+        assertEquals(2, owner().queryForObject("""
+                SELECT count(*) FROM member.ussd_event WHERE tenant_id = ?::uuid AND event = 'LANGUAGE_CHANGED'
+                """, Integer.class, T));
+
         // Wrong PINs lock it (the earlier wrong attempt was cleared by the correct PIN).
         starts("END Wrong PIN. 2 attempts left", ussd("s10", phone, "0000"));
         starts("END Wrong PIN. 1 attempt left", ussd("s11", phone, "1111"));
