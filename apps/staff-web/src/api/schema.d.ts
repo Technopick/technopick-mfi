@@ -1156,6 +1156,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lending/credit-refunds/{refundId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LoanSettlement_cancelRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/credit-refunds/{refundId}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LoanSettlement_recordPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lending/credit-refunds/{refundId}/reject": {
         parameters: {
             query?: never;
@@ -4748,10 +4780,15 @@ export interface components {
         CreditRefundDecision: {
             reason?: string;
         };
+        CreditRefundPayment: {
+            mpesaReceipt: string;
+            shortCode: string;
+        };
         CreditRefundRequest: {
-            accountNumber: string;
+            accountNumber?: string;
             amount: string;
             idempotencyKey: string;
+            method?: string;
             reason: string;
         };
         CurrencyTotal: {
@@ -6317,8 +6354,11 @@ export interface components {
         RefundView: {
             accountNumber?: string;
             amount?: string;
+            awaitingPayment?: boolean;
             /** Format: date */
             businessDate?: string;
+            cancelReason?: string;
+            cancelledBy?: string;
             creditRemaining?: string;
             currency?: string;
             /** Format: date-time */
@@ -6329,13 +6369,20 @@ export interface components {
             entryId?: string;
             loanNumber?: string;
             method?: string;
+            mpesaReceipt?: string;
+            msisdnMasked?: string;
+            paidBy?: string;
+            /** Format: date */
+            paidOn?: string;
             reason?: string;
             /** Format: uuid */
             refundId?: string;
             /** Format: date-time */
             requestedAt?: string;
             requestedBy?: string;
+            shortCode?: string;
             status?: string;
+            tillCode?: string;
         };
         RegulatoryLine: {
             accountClass?: string;
@@ -9491,6 +9538,58 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["CreditRefundDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundView"];
+                };
+            };
+        };
+    };
+    LoanSettlement_cancelRefund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refundId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreditRefundDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundView"];
+                };
+            };
+        };
+    };
+    LoanSettlement_recordPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refundId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreditRefundPayment"];
             };
         };
         responses: {

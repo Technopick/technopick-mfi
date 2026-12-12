@@ -1500,6 +1500,25 @@
         },
         "type": "object"
       },
+      "CreditRefundPayment": {
+        "properties": {
+          "mpesaReceipt": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9]{10}$",
+            "type": "string"
+          },
+          "shortCode": {
+            "minLength": 1,
+            "pattern": "^[0-9]{5,10}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mpesaReceipt",
+          "shortCode"
+        ],
+        "type": "object"
+      },
       "CreditRefundRequest": {
         "properties": {
           "accountNumber": {
@@ -1517,6 +1536,10 @@
             "minLength": 0,
             "type": "string"
           },
+          "method": {
+            "pattern": "SAVINGS|CASH|MPESA",
+            "type": "string"
+          },
           "reason": {
             "maxLength": 300,
             "minLength": 10,
@@ -1524,7 +1547,6 @@
           }
         },
         "required": [
-          "accountNumber",
           "amount",
           "idempotencyKey",
           "reason"
@@ -6150,8 +6172,17 @@
           "amount": {
             "type": "string"
           },
+          "awaitingPayment": {
+            "type": "boolean"
+          },
           "businessDate": {
             "format": "date",
+            "type": "string"
+          },
+          "cancelReason": {
+            "type": "string"
+          },
+          "cancelledBy": {
             "type": "string"
           },
           "creditRemaining": {
@@ -6180,6 +6211,19 @@
           "method": {
             "type": "string"
           },
+          "mpesaReceipt": {
+            "type": "string"
+          },
+          "msisdnMasked": {
+            "type": "string"
+          },
+          "paidBy": {
+            "type": "string"
+          },
+          "paidOn": {
+            "format": "date",
+            "type": "string"
+          },
           "reason": {
             "type": "string"
           },
@@ -6194,7 +6238,13 @@
           "requestedBy": {
             "type": "string"
           },
+          "shortCode": {
+            "type": "string"
+          },
           "status": {
+            "type": "string"
+          },
+          "tillCode": {
             "type": "string"
           }
         },
@@ -12686,7 +12736,7 @@
             "name": "status",
             "required": false,
             "schema": {
-              "pattern": "REQUESTED|APPROVED|REJECTED",
+              "pattern": "REQUESTED|APPROVED|REJECTED|PAID|CANCELLED",
               "type": "string"
             }
           },
@@ -12743,6 +12793,88 @@
               }
             }
           }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "loan-settlement-controller"
+        ]
+      }
+    },
+    "/api/v1/lending/credit-refunds/{refundId}/cancel": {
+      "post": {
+        "operationId": "LoanSettlement_cancelRefund",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "refundId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditRefundDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "loan-settlement-controller"
+        ]
+      }
+    },
+    "/api/v1/lending/credit-refunds/{refundId}/payment": {
+      "post": {
+        "operationId": "LoanSettlement_recordPayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "refundId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditRefundPayment"
+              }
+            }
+          },
+          "required": true
         },
         "responses": {
           "200": {

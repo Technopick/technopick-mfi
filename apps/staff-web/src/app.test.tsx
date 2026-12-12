@@ -747,6 +747,49 @@ describe("screens", () => {
     expect(screen.getByRole("button", { name: "Request refund to savings" })).toBeTruthy();
   });
 
+  it("lets operations ask for an M-Pesa refund of loan credit, and finance record its payment", async () => {
+    const closed = { loanNumber: "LN26-0000008", status: "CLOSED", currency: "KES", creditHeld: "600.00", canSettle: false };
+    const mpesa = { refundId: "r-9", loanNumber: "LN26-0000008", amount: "600.00", currency: "KES", method: "MPESA",
+      msisdnMasked: "2547*****001", reason: "Member settled early and asked for the balance", status: "REQUESTED",
+      requestedBy: "user:ops-1", requestedAt: "2026-11-29T09:00:00Z", awaitingPayment: false };
+    const ops = fakeApi({
+      "GET /api/v1/lending/loans/LN26-0000008/guarantees": () => noGuarantees("LN26-0000008"),
+      "GET /api/v1/lending/loans/LN26-0000008/schedule": () => ({ loanNumber: "LN26-0000008", status: "CLOSED", installments: [] }),
+      "GET /api/v1/lending/loans/LN26-0000008/settlement": () => closed,
+      "GET /api/v1/lending/credit-refunds?loanNumber=LN26-0000008": () => [],
+      "POST /api/v1/lending/loans/LN26-0000008/credit-refunds": () => mpesa,
+    });
+    renderAt("/loans/LN26-0000008", session("ops-1", "OPERATIONS"), ops.api);
+    await userEvent.selectOptions(await screen.findByLabelText("Pay it"), "MPESA");
+    expect(screen.queryByLabelText("Member's savings account")).toBeNull();
+    await userEvent.type(screen.getByLabelText("Amount"), "600.00");
+    await userEvent.type(screen.getByLabelText("Reason"), "Member settled early and asked for the balance");
+    await userEvent.click(screen.getByRole("button", { name: "Request M-Pesa refund" }));
+    expect((await screen.findByRole("status")).textContent).toContain("M-Pesa to 2547*****001");
+    expect(ops.calls.find((c) => c.method === "POST")?.body).toEqual({ idempotencyKey: expect.any(String), method: "MPESA",
+      amount: "600.00", reason: "Member settled early and asked for the balance" });
+
+    cleanup();
+    const approved = { ...mpesa, status: "APPROVED", decidedBy: "user:sup-1", awaitingPayment: true };
+    const fin = fakeApi({
+      "GET /api/v1/lending/credit-refunds?status=REQUESTED": () => [],
+      "GET /api/v1/lending/credit-refunds?status=APPROVED": () => [approved],
+      "GET /api/v1/lending/credit-refunds?status=PAID": () => [],
+      "POST /api/v1/lending/credit-refunds/r-9/payment": () => ({ ...approved, status: "PAID", awaitingPayment: false,
+        mpesaReceipt: "SKL1A2B3C4", shortCode: "600888", paidBy: "user:fin-1", paidOn: "2026-11-29" }),
+    });
+    renderAt("/credit-refunds", session("fin-1", "FINANCE"), fin.api);
+    expect(await screen.findByText("awaiting M-Pesa payment")).toBeTruthy();
+    const record = screen.getByRole("button", { name: "Record payment" }) as HTMLButtonElement;
+    await userEvent.type(screen.getByLabelText("M-Pesa receipt for LN26-0000008"), "skl1a2b3c4");
+    expect(record.disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText("B2C short code for LN26-0000008"), "600888");
+    await userEvent.click(record);
+    expect((await screen.findByRole("status")).textContent).toContain("receipt SKL1A2B3C4");
+    expect(fin.calls.find((c) => c.method === "POST")?.body).toEqual({ mpesaReceipt: "SKL1A2B3C4", shortCode: "600888" });
+    expect((screen.getByRole("button", { name: "Cancel refund" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("shows the settlement quote without a settle button to a loan officer", async () => {
     const { api } = fakeApi({
       "GET /api/v1/lending/loans/LN26-0000008/guarantees": () => noGuarantees("LN26-0000008"),
@@ -882,6 +925,7 @@ describe("screens", () => {
     const { api, calls } = fakeApi({
       "GET /api/v1/lending/credit-refunds?status=REQUESTED": () => [refund("r-1", "user:ops-1"), refund("r-2", "user:sup-1")],
       "GET /api/v1/lending/credit-refunds?status=APPROVED": () => [],
+      "GET /api/v1/lending/credit-refunds?status=PAID": () => [],
       "POST /api/v1/lending/credit-refunds/r-1/approve": () => ({ ...refund("r-1", "user:ops-1"), status: "APPROVED", decidedBy: "user:sup-1" }),
     });
     renderAt("/credit-refunds", session("sup-1", "SUPERVISOR"), api);
@@ -1763,7 +1807,7 @@ describe("screens", () => {
     await userEvent.click(screen.getByRole("link", { name: "savings-interest:x:2026-11-30" }));
     expect(await screen.findByText("2000000014")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Loan limits", "Guarantor calls", "Member shares", "Fixed deposits", "Savings rates", "Members leaving", "Reschedules", "General ledger", "Prudential returns",
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Loan limits", "Guarantor calls", "Member shares", "Fixed deposits", "Savings rates", "Members leaving", "Credit refunds", "Reschedules", "General ledger", "Prudential returns",
       "SASRA returns", "Statement forms", "M-Pesa statements", "B2C float", "Provisioning", "Year-end close", "Appropriations", "Dividends"]);
   });
 
