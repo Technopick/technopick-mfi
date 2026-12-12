@@ -9082,6 +9082,47 @@
         },
         "type": "object"
       },
+      "VaultCountPolicyRequest": {
+        "properties": {
+          "everyDays": {
+            "format": "int32",
+            "maximum": 31,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "trackFrom": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "everyDays"
+        ],
+        "type": "object"
+      },
+      "VaultCountPolicyView": {
+        "properties": {
+          "defaults": {
+            "type": "boolean"
+          },
+          "everyDays": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "setAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "setBy": {
+            "type": "string"
+          },
+          "trackFrom": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "VaultCountRequest": {
         "properties": {
           "branchCode": {
@@ -9177,6 +9218,23 @@
         },
         "type": "object"
       },
+      "VaultLimitRequest": {
+        "properties": {
+          "currency": {
+            "pattern": "[A-Z]{3}",
+            "type": "string"
+          },
+          "maxCash": {
+            "minLength": 1,
+            "pattern": "^\\d{1,15}(\\.\\d{1,2})?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "maxCash"
+        ],
+        "type": "object"
+      },
       "VaultNote": {
         "properties": {
           "denomination": {
@@ -9205,6 +9263,14 @@
           "cashHeld": {
             "type": "string"
           },
+          "countDueBy": {
+            "format": "date",
+            "type": "string"
+          },
+          "countOverdueDays": {
+            "format": "int32",
+            "type": "integer"
+          },
           "currency": {
             "type": "string"
           },
@@ -9216,6 +9282,15 @@
             "type": "string"
           },
           "lastVariance": {
+            "type": "string"
+          },
+          "limitSetBy": {
+            "type": "string"
+          },
+          "maxCash": {
+            "type": "string"
+          },
+          "overLimitBy": {
             "type": "string"
           },
           "pendingCountId": {
@@ -18472,6 +18547,54 @@
         ]
       }
     },
+    "/api/v1/savings/vault-count-policy": {
+      "get": {
+        "operationId": "VaultCount_policy",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultCountPolicyView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "vault-count-controller"
+        ]
+      },
+      "put": {
+        "operationId": "VaultCount_savePolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultCountPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultCountPolicyView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "vault-count-controller"
+        ]
+      }
+    },
     "/api/v1/savings/vault-counts": {
       "get": {
         "operationId": "VaultCount_counts",
@@ -18659,6 +18782,48 @@
                     "$ref": "#/components/schemas/VaultView"
                   },
                   "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "vault-count-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/vaults/{branchCode}/limit": {
+      "put": {
+        "operationId": "VaultCount_setLimit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "branchCode",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 0,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultLimitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultView"
                 }
               }
             },

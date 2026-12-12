@@ -11,6 +11,7 @@ import { formatAmount } from "../money";
 type Vault = Schemas["VaultView"];
 type VaultCount = Schemas["VaultCountView"];
 type Denomination = Schemas["Denomination"];
+type CountPolicy = Schemas["VaultCountPolicyView"];
 const BASE = "/api/v1/savings";
 
 /**
@@ -22,7 +23,12 @@ export function VaultCounts() {
   const { session } = useAuth();
   const me = session ? actorOf(session) : "";
   const canDecide = hasAnyRole(session, "BRANCH_MANAGER", "SUPERVISOR");
+  const canSet = hasAnyRole(session, "SUPERVISOR");
   const vaults = useLoad<Vault[]>(`${BASE}/vaults`);
+  const policy = useLoad<CountPolicy>(`${BASE}/vault-count-policy`);
+  const [limits, setLimits] = useState<Record<string, string>>({});
+  const [every, setEvery] = useState("");
+  const [trackFrom, setTrackFrom] = useState("");
   const [chosen, setChosen] = useState<Vault | null>(null);
   const denominations = useLoad<Denomination[]>(chosen ? `${BASE}/denominations?currency=${chosen.currency}` : null);
   const counts = useLoad<VaultCount[]>(`${BASE}/vault-counts`);
@@ -69,6 +75,28 @@ export function VaultCounts() {
     }
   }
 
+  async function saveLimit(v: Vault) {
+    const k = `${v.branchCode}-${v.currency}`;
+    const r = await action.run(() => api.put<Vault>(`${BASE}/vaults/${v.branchCode}/limit`, { currency: v.currency, maxCash: (limits[k] ?? "").trim() }));
+    if (r) {
+      setNotice(`The ${r.branchCode} vault limit is now ${formatAmount(r.maxCash)}.`);
+      setLimits({ ...limits, [k]: "" });
+      reload();
+    }
+  }
+
+  async function savePolicy() {
+    const r = await action.run(() => api.put<CountPolicy>(`${BASE}/vault-count-policy`, {
+      everyDays: Number(every || policy.data?.everyDays || 7), trackFrom: (trackFrom || policy.data?.trackFrom) || undefined }));
+    if (r) {
+      setNotice(`Vaults must now be counted every ${r.everyDays} closed day(s).`);
+      setEvery("");
+      setTrackFrom("");
+      policy.reload();
+      reload();
+    }
+  }
+
   const pending = (counts.data ?? []).filter((c) => c.status === "PENDING");
   return (
     <Section title="Branch vaults">
@@ -77,15 +105,30 @@ export function VaultCounts() {
       {vaults.loading && !vaults.data ? <Loading /> : !vaults.data?.length ? <Empty>No vaults.</Empty> : (
         <table>
           <caption>Vault cash by the ledger</caption>
-          <thead><tr><th>Branch</th><th className="num">Cash held</th><th>Last confirmed count</th><th /></tr></thead>
+          <thead><tr><th>Branch</th><th className="num">Cash held</th><th className="num">Limit</th><th>Last confirmed count</th>
+            <th>Next count due</th><th /></tr></thead>
           <tbody>{vaults.data.map((v) => (
             <tr key={`${v.branchCode}-${v.currency}`}>
               <td>{v.branchCode}</td>
               <td className="num"><Money amount={v.cashHeld} currency={v.currency} /></td>
+              <td className="num">{v.maxCash ? formatAmount(v.maxCash) : <span className="muted">none</span>}
+                {v.overLimitBy && <div className="warning" role="alert">{formatAmount(v.overLimitBy)} over: bank the excess</div>}
+                {canSet && (
+                  <div className="row-actions">
+                    <input aria-label={`Limit for the ${v.branchCode} vault`} inputMode="decimal" placeholder="new limit"
+                      value={limits[`${v.branchCode}-${v.currency}`] ?? ""}
+                      onChange={(e) => setLimits({ ...limits, [`${v.branchCode}-${v.currency}`]: e.target.value })} />
+                    <button type="button" className="secondary" disabled={action.busy || !(limits[`${v.branchCode}-${v.currency}`] ?? "").trim()}
+                      onClick={() => void saveLimit(v)}>Set limit</button>
+                  </div>
+                )}</td>
               <td>{v.lastConfirmedDate
                 ? <>{v.lastConfirmedDate}, confirmed by {v.lastConfirmedBy}{Number(v.lastVariance ?? "0") !== 0 &&
                   <> (<span className="warning">difference {formatAmount(v.lastVariance)}</span>)</>}</>
                 : <span className="muted">never counted</span>}</td>
+              <td>{(v.countOverdueDays ?? 0) > 0
+                ? <span className="warning" role="alert">overdue {v.countOverdueDays} day(s) (was due {v.countDueBy})</span>
+                : v.countDueBy ?? <span className="muted">-</span>}</td>
               <td>{v.pendingCountId ? <span className="muted">count waiting</span> : (
                 <button type="button" className="secondary" disabled={action.busy}
                   onClick={() => { setChosen(v); setQuantities({}); setNotice(null); }}>Count {v.branchCode} vault</button>
@@ -93,6 +136,20 @@ export function VaultCounts() {
             </tr>
           ))}</tbody>
         </table>
+      )}
+      {policy.data && (
+        <p className="muted small">Each vault must have a confirmed count every {policy.data.everyDays} closed day(s)
+          {policy.data.trackFrom ? `, tracked from ${policy.data.trackFrom}` : ""}{policy.data.defaults ? " (default)" : `, set by ${policy.data.setBy}`}.
+          A vault over its limit is flagged; cash from tills is never refused.</p>
+      )}
+      {canSet && (
+        <div className="form">
+          <label>Count every (closed days)<input type="number" min={1} max={31} placeholder={String(policy.data?.everyDays ?? 7)} value={every}
+            onChange={(e) => setEvery(e.target.value)} /></label>
+          <label>Track from<input type="date" value={trackFrom} onChange={(e) => setTrackFrom(e.target.value)} /></label>
+          <button type="button" className="secondary" disabled={action.busy || (!every && !trackFrom)} onClick={() => void savePolicy()}>
+            Save count frequency</button>
+        </div>
       )}
       {chosen && (
         <form onSubmit={(e) => void record(e)}>

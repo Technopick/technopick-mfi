@@ -3780,6 +3780,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/savings/vault-count-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VaultCount_policy"];
+        put: operations["VaultCount_savePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/savings/vault-counts": {
         parameters: {
             query?: never;
@@ -3853,6 +3869,22 @@ export interface paths {
         };
         get: operations["VaultCount_vaults"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/vaults/{branchCode}/limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["VaultCount_setLimit"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7098,6 +7130,22 @@ export interface components {
         VaultCountDecision: {
             reason?: string;
         };
+        VaultCountPolicyRequest: {
+            /** Format: int32 */
+            everyDays: number;
+            /** Format: date */
+            trackFrom?: string;
+        };
+        VaultCountPolicyView: {
+            defaults?: boolean;
+            /** Format: int32 */
+            everyDays?: number;
+            /** Format: date-time */
+            setAt?: string;
+            setBy?: string;
+            /** Format: date */
+            trackFrom?: string;
+        };
         VaultCountRequest: {
             branchCode: string;
             currency: string;
@@ -7127,6 +7175,10 @@ export interface components {
             status?: string;
             variance?: string;
         };
+        VaultLimitRequest: {
+            currency?: string;
+            maxCash: string;
+        };
         VaultNote: {
             denomination: string;
             /** Format: int32 */
@@ -7135,11 +7187,18 @@ export interface components {
         VaultView: {
             branchCode?: string;
             cashHeld?: string;
+            /** Format: date */
+            countDueBy?: string;
+            /** Format: int32 */
+            countOverdueDays?: number;
             currency?: string;
             lastConfirmedBy?: string;
             /** Format: date */
             lastConfirmedDate?: string;
             lastVariance?: string;
+            limitSetBy?: string;
+            maxCash?: string;
+            overLimitBy?: string;
             /** Format: uuid */
             pendingCountId?: string;
         };
@@ -13501,6 +13560,50 @@ export interface operations {
             };
         };
     };
+    VaultCount_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultCountPolicyView"];
+                };
+            };
+        };
+    };
+    VaultCount_savePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VaultCountPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultCountPolicyView"];
+                };
+            };
+        };
+    };
     VaultCount_counts: {
         parameters: {
             query?: {
@@ -13637,6 +13740,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VaultView"][];
+                };
+            };
+        };
+    };
+    VaultCount_setLimit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branchCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VaultLimitRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultView"];
                 };
             };
         };

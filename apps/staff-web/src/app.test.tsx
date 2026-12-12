@@ -2106,4 +2106,34 @@ describe("screens", () => {
     expect(screen.getByText("Transfers with the bank")).toBeTruthy();
     expect(screen.getByText("-1,000.00")).toBeTruthy();
   });
+  it("shows vaults over their limit and overdue counts, and lets a supervisor set a vault limit and the count frequency", async () => {
+    let limit = "200000.00";
+    const vault = () => ({ branchCode: "NBO01", currency: "KES", cashHeld: "250000.00", maxCash: limit,
+      overLimitBy: Number(limit) < 250000 ? (250000 - Number(limit)).toFixed(2) : undefined, lastConfirmedDate: "2026-11-20",
+      lastConfirmedBy: "user:bm-1", lastVariance: "0.00", countDueBy: "2026-11-27", countOverdueDays: 2 });
+    const { api, calls } = fakeApi({
+      "GET /api/v1/savings/vaults": () => [vault()],
+      "GET /api/v1/savings/vault-counts": () => [],
+      "GET /api/v1/savings/vault-count-policy": () => ({ everyDays: 7, defaults: true }),
+      "PUT /api/v1/savings/vaults/NBO01/limit": () => { limit = "300000.00"; return vault(); },
+      "PUT /api/v1/savings/vault-count-policy": () => ({ everyDays: 1, setBy: "user:sup-1", defaults: false }),
+      "GET /api/v1/savings/teller/transactions": () => [],
+      ...noTill,
+      "GET /api/v1/savings/cash-transfers": () => [],
+      "GET /api/v1/savings/till-sessions/open": () => [],
+      "GET /api/v1/savings/till-sessions/closing": () => [],
+    });
+    renderAt("/teller", session("sup-1", "SUPERVISOR"), api);
+    expect(await screen.findByText("50,000.00 over: bank the excess")).toBeTruthy();
+    expect(screen.getByText("overdue 2 day(s) (was due 2026-11-27)")).toBeTruthy();
+    expect(screen.getByText(/every 7 closed day\(s\) \(default\)/)).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("Limit for the NBO01 vault"), "300000");
+    await userEvent.click(screen.getByRole("button", { name: "Set limit" }));
+    expect(await screen.findByText("The NBO01 vault limit is now 300,000.00.")).toBeTruthy();
+    expect(calls.find((c) => c.path.endsWith("/limit"))?.body).toEqual({ currency: "KES", maxCash: "300000" });
+    await userEvent.type(screen.getByLabelText("Count every (closed days)"), "1");
+    await userEvent.click(screen.getByRole("button", { name: "Save count frequency" }));
+    expect(await screen.findByText("Vaults must now be counted every 1 closed day(s).")).toBeTruthy();
+    expect(calls.find((c) => c.path.endsWith("/vault-count-policy") && c.method === "PUT")?.body).toEqual({ everyDays: 1 });
+  });
 });
