@@ -292,6 +292,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounting/recurring-journals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RecurringJournal_list"];
+        put?: never;
+        post: operations["RecurringJournal_propose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/recurring-journals/{recurringId}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RecurringJournal_activate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/recurring-journals/{recurringId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RecurringJournal_end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/recurring-journals/{recurringId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RecurringJournal_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/scheduled-journal-failures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RecurringJournal_failures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounting/trial-balance": {
         parameters: {
             query?: never;
@@ -4896,6 +4976,8 @@ export interface components {
             fixedDepositsRolledOver?: number;
             interestAccrued?: string;
             interestCredited?: string;
+            /** Format: int32 */
+            journalsReversed?: number;
             loanInterestAccrued?: string;
             /** Format: int32 */
             loansClosed?: number;
@@ -4908,6 +4990,10 @@ export interface components {
             penaltiesCharged?: string;
             /** Format: int32 */
             reconciliationDifferences?: number;
+            /** Format: int32 */
+            recurringJournalsPosted?: number;
+            /** Format: int32 */
+            scheduledJournalFailures?: number;
             taxWithheld?: string;
             timings?: components["schemas"]["StepTimings"];
         };
@@ -5509,6 +5595,8 @@ export interface components {
             idempotencyKey: string;
             lines: components["schemas"]["JournalLineRequest"][];
             narrative: string;
+            /** Format: date */
+            reverseOn?: string;
         };
         ManualJournalView: {
             /** Format: date */
@@ -5521,10 +5609,20 @@ export interface components {
             journalId?: string;
             lines?: components["schemas"]["ManualJournalLine"][];
             narrative?: string;
+            /** Format: date */
+            occurrenceDate?: string;
+            /** Format: uuid */
+            recurringId?: string;
             replayed?: boolean;
             /** Format: date-time */
             requestedAt?: string;
             requestedBy?: string;
+            /** Format: uuid */
+            reversalEntryId?: string;
+            /** Format: date */
+            reverseOn?: string;
+            /** Format: date */
+            reversedOn?: string;
             status?: string;
             totalDebit?: string;
         };
@@ -5818,6 +5916,73 @@ export interface components {
             /** Format: date-time */
             recordedAt?: string;
         };
+        RecurringJournalLine: {
+            accountCode?: string;
+            accountName?: string;
+            amount?: string;
+            branchCode?: string;
+            currency?: string;
+            /** Format: int32 */
+            lineNo?: number;
+            narrative?: string;
+            side?: string;
+        };
+        RecurringJournalOccurrence: {
+            /** Format: uuid */
+            entryId?: string;
+            /** Format: uuid */
+            journalId?: string;
+            /** Format: date */
+            occurrenceDate?: string;
+            /** Format: date */
+            reverseOn?: string;
+            /** Format: date */
+            reversedOn?: string;
+        };
+        RecurringJournalReason: {
+            reason?: string;
+        };
+        RecurringJournalRequest: {
+            /** Format: int32 */
+            dayOfMonth: number;
+            /** Format: date */
+            endDate?: string;
+            idempotencyKey: string;
+            /** Format: int32 */
+            intervalMonths: number;
+            lines: components["schemas"]["JournalLineRequest"][];
+            narrative: string;
+            reverseNextDay?: boolean;
+            /** Format: date */
+            startDate: string;
+        };
+        RecurringJournalView: {
+            /** Format: int32 */
+            dayOfMonth?: number;
+            decidedBy?: string;
+            decisionReason?: string;
+            /** Format: date */
+            endDate?: string;
+            endReason?: string;
+            endedBy?: string;
+            /** Format: int32 */
+            intervalMonths?: number;
+            lines?: components["schemas"]["RecurringJournalLine"][];
+            narrative?: string;
+            nextOccurrences?: string[];
+            occurrences?: components["schemas"]["RecurringJournalOccurrence"][];
+            /** Format: uuid */
+            recurringId?: string;
+            replayed?: boolean;
+            /** Format: date-time */
+            requestedAt?: string;
+            requestedBy?: string;
+            reverseNextDay?: boolean;
+            /** Format: date */
+            startDate?: string;
+            status?: string;
+            totalDebit?: string;
+        };
         RefundPaymentRequest: {
             idempotencyKey: string;
             method: string;
@@ -6105,6 +6270,17 @@ export interface components {
             no?: number;
             principal?: string;
             total?: string;
+        };
+        ScheduledJournalFailure: {
+            /** Format: date */
+            businessDate?: string;
+            kind?: string;
+            narrative?: string;
+            reason?: string;
+            /** Format: date-time */
+            recordedAt?: string;
+            /** Format: uuid */
+            refId?: string;
         };
         SendFailure: {
             code: string;
@@ -7444,6 +7620,148 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Reconciliation"];
+                };
+            };
+        };
+    };
+    RecurringJournal_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringJournalView"][];
+                };
+            };
+        };
+    };
+    RecurringJournal_propose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringJournalRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringJournalView"];
+                };
+            };
+        };
+    };
+    RecurringJournal_activate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recurringId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RecurringJournalReason"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringJournalView"];
+                };
+            };
+        };
+    };
+    RecurringJournal_end: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recurringId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringJournalReason"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringJournalView"];
+                };
+            };
+        };
+    };
+    RecurringJournal_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recurringId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringJournalReason"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringJournalView"];
+                };
+            };
+        };
+    };
+    RecurringJournal_failures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledJournalFailure"][];
                 };
             };
         };

@@ -41,7 +41,7 @@ import org.testcontainers.utility.MountableFile;
 /**
  * Recurring and auto-reversing journals (increment 65, ADR-0065) on the small TEST-ONLY book, closed from
  * 28 November to 1 December 2026: a one-off accrual reversed on 1 December, a month-end audit fee accrual
- * posted at the 30 November close and reversed at the next, and a template whose account was closed, which
+ * posted at the 30 November close and reversed at the next, and a template whose account was blocked, which
  * fails without stopping end of day.
  */
 @Tag("integration")
@@ -179,7 +179,7 @@ class RecurringJournalIntegrationTest {
         mvc.perform(post(A + "/recurring-journals/" + auditId + "/activate").with(FIN2)
                 .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isConflict());
 
-        // Rent on the 29th, whose account is closed before it falls due; and one ended before its first date.
+        // Rent on the 29th, whose account is blocked before it falls due; and one ended before its first date.
         String rentId = JsonPath.read(template(FIN2, "rt-rent", 1, 29, "2026-11-28", false,
                 lines("5410-RENT", "2850-ACCRUED-EXPENSES", "30000.00"), 200), "$.recurringId");
         mvc.perform(post(A + "/recurring-journals/" + rentId + "/activate").with(FIN1)
@@ -195,7 +195,7 @@ class RecurringJournalIntegrationTest {
         mvc.perform(post(A + "/recurring-journals/" + endedId + "/end").with(SUP).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"reason\":\"Utilities now billed directly\"}")).andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("ENDED")).andExpect(jsonPath("$.nextOccurrences").isEmpty());
-        owner().update("UPDATE ledger.gl_account SET status = 'CLOSED' WHERE tenant_id = ?::uuid AND account_code = '5410-RENT'", T);
+        owner().update("UPDATE ledger.gl_account SET status = 'BLOCKED' WHERE tenant_id = ?::uuid AND account_code = '5410-RENT'", T);
 
         // 28 Nov: nothing due. 29 Nov: the rent cannot post; the failure is recorded and the day still closes.
         assertEquals(0, (int) JsonPath.read(close(), "$.recurringJournalsPosted"));

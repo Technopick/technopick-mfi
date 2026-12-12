@@ -1757,8 +1757,10 @@ describe("screens", () => {
     expect(screen.getByText(/out by 50.00/)).toBeTruthy();
     await userEvent.clear(screen.getByLabelText("Amount 2"));
     await userEvent.type(screen.getByLabelText("Amount 2"), "250");
+    await userEvent.type(screen.getByLabelText("Reverse on (optional)"), "2026-12-02");
     await userEvent.click(propose);
     expect((await screen.findByRole("status")).textContent).toContain("Journal for 250.00 proposed");
+    expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ reverseOn: "2026-12-02" });
     expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ narrative: "Reclassify a fee booked to clearing",
       lines: [{ accountCode: "1120-MPESA-C2B-CLEARING", side: "DEBIT", amount: "250" }, { accountCode: "4200-FEE-WITHDRAWAL", side: "CREDIT", amount: "250" }] });
   });
@@ -2020,5 +2022,48 @@ describe("screens", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save mapping (1)" }));
     await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body)
       .toEqual({ changes: [{ accountCode: "1001-CASH", lineRef: "F6-1.1" }] }));
+  });
+  it("lets finance propose a recurring month-end accrual, another person activate it, and shows what could not be posted", async () => {
+    const base = { recurringId: "r-1", narrative: "Monthly audit fee accrual", intervalMonths: 1, dayOfMonth: 31, startDate: "2026-12-12",
+      reverseNextDay: true, requestedBy: "user:fin-1", requestedAt: "2026-12-12T08:00:00Z", totalDebit: "5000.00",
+      nextOccurrences: ["2026-12-31", "2027-01-31", "2027-02-28"], occurrences: [], lines: [
+        { lineNo: 1, accountCode: "5400-AUDIT-FEES", accountName: "Audit fees", side: "DEBIT", amount: "5000.00", branchCode: "NBO01" },
+        { lineNo: 2, accountCode: "2850-ACCRUED-EXPENSES", accountName: "Accrued expenses", side: "CREDIT", amount: "5000.00", branchCode: "NBO01" }] };
+    const failure = { kind: "RECURRING", refId: "r-9", businessDate: "2026-11-29", reason: "MANUAL_JOURNAL_ACCOUNT: 5410-RENT is not an active postable KES account",
+      narrative: "Monthly rent" };
+    const fin = fakeApi({
+      "GET /api/v1/accounting/recurring-journals": () => [{ ...base, status: "PENDING" }],
+      "GET /api/v1/accounting/scheduled-journal-failures": () => [failure],
+      "POST /api/v1/accounting/recurring-journals": () => ({ ...base, status: "PENDING" }),
+    });
+    renderAt("/ledger/recurring-journals", session("fin-1", "FINANCE"), fin.api);
+    expect(await screen.findByText("Your own request - a colleague must decide.")).toBeTruthy();
+    expect(screen.getByText(/every month on the last day, from 2026-12-12; reversed the next day/)).toBeTruthy();
+    expect(screen.getByText(/5410-RENT is not an active postable/)).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("Narrative"), "Monthly audit fee accrual");
+    await userEvent.type(screen.getByLabelText("Start date"), "2026-12-12");
+    await userEvent.type(screen.getByLabelText("Account 1"), "5400-AUDIT-FEES");
+    await userEvent.type(screen.getByLabelText("Amount 1"), "5000");
+    await userEvent.type(screen.getByLabelText("Branch 1"), "NBO01");
+    await userEvent.type(screen.getByLabelText("Account 2"), "2850-ACCRUED-EXPENSES");
+    await userEvent.type(screen.getByLabelText("Amount 2"), "5000");
+    await userEvent.type(screen.getByLabelText("Branch 2"), "NBO01");
+    await userEvent.click(screen.getByRole("button", { name: "Propose recurring journal" }));
+    expect((await screen.findByRole("status")).textContent).toContain("first on 2026-12-31");
+    expect(fin.calls.find((c) => c.method === "POST")?.body).toMatchObject({ intervalMonths: 1, dayOfMonth: 31, startDate: "2026-12-12",
+      reverseNextDay: true, lines: [{ accountCode: "5400-AUDIT-FEES", side: "DEBIT", amount: "5000" },
+        { accountCode: "2850-ACCRUED-EXPENSES", side: "CREDIT", amount: "5000" }] });
+
+    cleanup();
+    const sup = fakeApi({
+      "GET /api/v1/accounting/recurring-journals": () => [{ ...base, status: "PENDING" }],
+      "GET /api/v1/accounting/scheduled-journal-failures": () => [],
+      "POST /api/v1/accounting/recurring-journals/r-1/activate": () => ({ ...base, status: "ACTIVE", decidedBy: "user:sup-1" }),
+    });
+    renderAt("/ledger/recurring-journals", session("sup-1", "SUPERVISOR"), sup.api);
+    expect(screen.queryByRole("button", { name: "Propose recurring journal" })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Activate" }));
+    expect((await screen.findByRole("status")).textContent).toContain("end of day posts it on each date");
+    expect(screen.getByText("Every scheduled journal and reversal was posted.")).toBeTruthy();
   });
 });

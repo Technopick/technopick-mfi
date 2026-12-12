@@ -36,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
  * as an ordinary manual journal requested by the template's requester and decided by its approver, so every
  * rule on manual journals still applies. A journal with a reversal date (a one-off journal, or one from a
  * template that reverses the next day) is reversed by end of day at the close of that date: one entry that
- * mirrors it line for line. If either cannot be posted (an account closed since, say) the failure is
+ * mirrors it line for line. If either cannot be posted (an account blocked since, say) the failure is
  * recorded and shown, and end of day carries on. The database (V58) re-checks all of it.
  */
 @Service

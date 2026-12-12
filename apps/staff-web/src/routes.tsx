@@ -1,3 +1,4 @@
+import { RecurringJournalsPage } from "./pages/RecurringJournalsPage";
 import type { RouteObject } from "react-router";
 import { Layout } from "./components/Layout";
 import { ApplicationPage, ApplicationsPage, NewApplicationPage } from "./pages/ApplicationsPage";
@@ -71,6 +72,7 @@ export const routes: RouteObject[] = [
       { path: "ledger", element: <TrialBalancePage /> },
       { path: "ledger/reconciliation", element: <ReconciliationPage /> },
       { path: "ledger/journals", element: <ManualJournalsPage /> },
+      { path: "ledger/recurring-journals", element: <RecurringJournalsPage /> },
       { path: "ledger/periods", element: <PeriodsPage /> },
       { path: "ledger/year-end", element: <YearEndPage /> },
       { path: "ledger/appropriations", element: <AppropriationsPage /> },

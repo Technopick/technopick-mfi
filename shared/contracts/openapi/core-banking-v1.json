@@ -2942,6 +2942,10 @@
           "interestCredited": {
             "type": "string"
           },
+          "journalsReversed": {
+            "format": "int32",
+            "type": "integer"
+          },
           "loanInterestAccrued": {
             "type": "string"
           },
@@ -2965,6 +2969,14 @@
             "type": "string"
           },
           "reconciliationDifferences": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "recurringJournalsPosted": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "scheduledJournalFailures": {
             "format": "int32",
             "type": "integer"
           },
@@ -4832,6 +4844,10 @@
             "maxLength": 300,
             "minLength": 10,
             "type": "string"
+          },
+          "reverseOn": {
+            "format": "date",
+            "type": "string"
           }
         },
         "required": [
@@ -4870,6 +4886,14 @@
           "narrative": {
             "type": "string"
           },
+          "occurrenceDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "recurringId": {
+            "format": "uuid",
+            "type": "string"
+          },
           "replayed": {
             "type": "boolean"
           },
@@ -4878,6 +4902,18 @@
             "type": "string"
           },
           "requestedBy": {
+            "type": "string"
+          },
+          "reversalEntryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reverseOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "reversedOn": {
+            "format": "date",
             "type": "string"
           },
           "status": {
@@ -5732,6 +5768,201 @@
         },
         "type": "object"
       },
+      "RecurringJournalLine": {
+        "properties": {
+          "accountCode": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "branchCode": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "lineNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "narrative": {
+            "type": "string"
+          },
+          "side": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RecurringJournalOccurrence": {
+        "properties": {
+          "entryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "journalId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "occurrenceDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "reverseOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "reversedOn": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RecurringJournalReason": {
+        "properties": {
+          "reason": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RecurringJournalRequest": {
+        "properties": {
+          "dayOfMonth": {
+            "format": "int32",
+            "maximum": 31,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "endDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "maxLength": 80,
+            "minLength": 0,
+            "type": "string"
+          },
+          "intervalMonths": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/JournalLineRequest"
+            },
+            "maxItems": 50,
+            "minItems": 2,
+            "type": "array"
+          },
+          "narrative": {
+            "maxLength": 300,
+            "minLength": 10,
+            "type": "string"
+          },
+          "reverseNextDay": {
+            "type": "boolean"
+          },
+          "startDate": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dayOfMonth",
+          "idempotencyKey",
+          "intervalMonths",
+          "lines",
+          "narrative",
+          "startDate"
+        ],
+        "type": "object"
+      },
+      "RecurringJournalView": {
+        "properties": {
+          "dayOfMonth": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "decisionReason": {
+            "type": "string"
+          },
+          "endDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "endReason": {
+            "type": "string"
+          },
+          "endedBy": {
+            "type": "string"
+          },
+          "intervalMonths": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RecurringJournalLine"
+            },
+            "type": "array"
+          },
+          "narrative": {
+            "type": "string"
+          },
+          "nextOccurrences": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "occurrences": {
+            "items": {
+              "$ref": "#/components/schemas/RecurringJournalOccurrence"
+            },
+            "type": "array"
+          },
+          "recurringId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "requestedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "reverseNextDay": {
+            "type": "boolean"
+          },
+          "startDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "totalDebit": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RefundPaymentRequest": {
         "properties": {
           "idempotencyKey": {
@@ -6565,6 +6796,32 @@
             "type": "string"
           },
           "total": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ScheduledJournalFailure": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "narrative": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "refId": {
+            "format": "uuid",
             "type": "string"
           }
         },
@@ -9835,6 +10092,202 @@
         },
         "tags": [
           "ledger-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/recurring-journals": {
+      "get": {
+        "operationId": "RecurringJournal_list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RecurringJournalView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "recurring-journal-controller"
+        ]
+      },
+      "post": {
+        "operationId": "RecurringJournal_propose",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringJournalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringJournalView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "recurring-journal-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/recurring-journals/{recurringId}/activate": {
+      "post": {
+        "operationId": "RecurringJournal_activate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recurringId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringJournalReason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringJournalView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "recurring-journal-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/recurring-journals/{recurringId}/end": {
+      "post": {
+        "operationId": "RecurringJournal_end",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recurringId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringJournalReason"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringJournalView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "recurring-journal-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/recurring-journals/{recurringId}/reject": {
+      "post": {
+        "operationId": "RecurringJournal_reject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recurringId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringJournalReason"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringJournalView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "recurring-journal-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/scheduled-journal-failures": {
+      "get": {
+        "operationId": "RecurringJournal_failures",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScheduledJournalFailure"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "recurring-journal-controller"
         ]
       }
     },
