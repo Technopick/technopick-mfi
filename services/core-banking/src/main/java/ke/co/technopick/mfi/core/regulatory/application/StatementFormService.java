@@ -180,10 +180,10 @@ public class StatementFormService {
     @Transactional(readOnly = true)
     public StatementForm otherDisclosures(UUID tenantId, LocalDate asOf) {
         session.bind(tenantId);
-        return otherDisclosures(tenantId, deposits.requireClosed(asOf));
+        return disclosuresAt(tenantId, deposits.requireClosed(asOf));
     }
 
-    StatementForm otherDisclosures(UUID tenantId, LocalDate d) {
+    StatementForm disclosuresAt(UUID tenantId, LocalDate d) {
         LocalDate p = d.minusYears(1);
         PrudentialReturnService.PrudentialReturn c = prudential.prudentialReturn(tenantId, d);
         PrudentialReturnService.PrudentialReturn q = prudential.prudentialReturn(tenantId, p);

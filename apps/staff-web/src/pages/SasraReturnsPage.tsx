@@ -21,6 +21,9 @@ export const RETURN_FORMS: { code: string; label: string; quarterly: boolean }[]
   { code: "FORM3_DEPOSITS", label: "Form 3 - Statement of deposits (monthly)", quarterly: false },
   { code: "FORM4_CLASSIFICATION", label: "Form 4 - Risk classification and provisioning (quarterly)", quarterly: true },
   { code: "FORM5_INVESTMENTS", label: "Form 5 - Investments (quarterly)", quarterly: true },
+  { code: "FORM6_FINANCIAL_POSITION", label: "Form 6 - Statement of financial position (annual, 31 December)", quarterly: false },
+  { code: "FORM7_COMPREHENSIVE_INCOME", label: "Form 7 - Statement of comprehensive income (monthly)", quarterly: false },
+  { code: "FORM8_OTHER_DISCLOSURES", label: "Form 8 - Other disclosures (annual, 31 December)", quarterly: false },
 ];
 
 /** The last day of the month before today, as yyyy-mm-dd. */
@@ -173,10 +176,10 @@ export function SasraReturnsPage() {
 
   return (
     <>
-      <p><Link to="/regulatory">Prudential returns</Link></p>
+      <p><Link to="/regulatory">Prudential returns</Link> · <Link to="/regulatory/forms">Financial statements (Forms 6 to 8)</Link></p>
       <h1>SASRA returns</h1>
-      <p className="muted">Forms 1 to 5 of the Sacco Societies (Deposit-taking Sacco Business) Regulations 2010, due by the 15th of the
-        following month. Each return is prepared for a closed month end (quarter end for Forms 4 and 5), keeps the exact figures and
+      <p className="muted">Forms 1 to 8 of the Sacco Societies (Deposit-taking Sacco Business) Regulations 2010, due by the 15th of the
+        following month (Forms 6 and 8 within three months of the year end). Each return is prepared for a closed month end (quarter end for Forms 4 and 5), keeps the exact figures and
         their fingerprint, and is signed by two authorising signatories who did not prepare it.</p>
       {notice && <p className="ok" role="status">{notice}</p>}
       <DepositReturnSection />

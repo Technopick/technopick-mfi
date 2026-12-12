@@ -17,6 +17,7 @@ export function TrialBalancePage() {
   const [params, setParams] = useSearchParams();
   const [asOf, setAsOf] = useState(params.get("asOf") ?? "");
   const [branch, setBranch] = useState(params.get("branchCode") ?? "");
+  const [preClosing, setPreClosing] = useState(params.get("preClosing") === "true");
   const query = params.toString();
   const tb = useLoad<TrialBalance>(`${BASE}/trial-balance${query ? `?${query}` : ""}`);
   const t = tb.data;
@@ -32,17 +33,20 @@ export function TrialBalancePage() {
         const next = new URLSearchParams();
         if (asOf) next.set("asOf", asOf);
         if (branch.trim()) next.set("branchCode", branch.trim());
+        if (preClosing) next.set("preClosing", "true");
         setParams(next);
       }}>
         <label>As of<input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} /></label>
         <label>Branch<input value={branch} placeholder="all" onChange={(e) => setBranch(e.target.value)} /></label>
+        <label className="check"><input type="checkbox" checked={preClosing} onChange={(e) => setPreClosing(e.target.checked)} />
+          Pre-closing (leave out this year&apos;s closing entry)</label>
         <button type="submit">Show</button>
       </form>
       <ProblemBox problem={tb.error} />
       {tb.loading && !t ? <Loading /> : t && (
-        <Section title={`Trial balance as of ${t.asOf}${t.branchCode ? `, branch ${t.branchCode}` : ""}`}>
+        <Section title={`${t.preClosing ? "Pre-closing trial balance" : "Trial balance"} as of ${t.asOf}${t.branchCode ? `, branch ${t.branchCode}` : ""}`}>
           <p><button type="button" className="secondary" onClick={() => downloadCsv(
-            `trial-balance-${t.asOf}${t.branchCode ? `-${t.branchCode}` : ""}.csv`,
+            `trial-balance-${t.preClosing ? "pre-closing-" : ""}${t.asOf}${t.branchCode ? `-${t.branchCode}` : ""}.csv`,
             [["Account", "Name", "Class", "Currency", "Debit", "Credit"],
               ...(t.accounts ?? []).map((a) => [a.accountCode, a.name, a.accountClass, a.currency, a.debit, a.credit])])}>
             Download CSV</button></p>

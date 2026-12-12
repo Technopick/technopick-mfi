@@ -212,7 +212,7 @@ public class ReturnSubmissionService {
             StatementFormService.StatementForm form = switch (f) {
                 case FORM6_FINANCIAL_POSITION -> statements.financialPosition(d);
                 case FORM7_COMPREHENSIVE_INCOME -> statements.comprehensiveIncome(d);
-                default -> statements.otherDisclosures(tenantId, d);
+                default -> statements.disclosuresAt(tenantId, d);
             };
             figures = form;
             notes = form.notes();
