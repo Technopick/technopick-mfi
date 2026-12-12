@@ -274,9 +274,6 @@ public class LoanRescheduleService {
                     + " needs that much credit on the loan first");
         }
         boolean capitalise = r.kind() == Kind.RESTRUCTURE && Boolean.TRUE.equals(t.capitaliseArrears());
-        if (r.kind() == Kind.PREPAYMENT && Boolean.TRUE.equals(t.capitaliseArrears())) {
-            throw new IllegalArgumentException("only a restructure can capitalise arrears");
-        }
         if (capitalise && !jdbc.sql("SELECT lending.capitalise_allowed(tenancy.current_tenant())").query(Boolean.class).single()) {
             throw new ConflictException("capitalising arrears is switched off; finance can switch it on in the restructure settings");
         }
@@ -332,6 +329,9 @@ public class LoanRescheduleService {
         }
         if (kind == Kind.RESTRUCTURE) {
             return new ReschedulePlanner.Request(kind, t.instalments(), t.graceMonths() == null ? 0 : t.graceMonths(), null, null);
+        }
+        if (Boolean.TRUE.equals(t.capitaliseArrears())) {
+            throw new IllegalArgumentException("only a restructure can capitalise arrears");
         }
         BigDecimal amount;
         try {

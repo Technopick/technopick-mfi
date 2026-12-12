@@ -6256,6 +6256,15 @@
             "format": "date",
             "type": "string"
           },
+          "capitaliseArrears": {
+            "type": "boolean"
+          },
+          "capitalisedInterest": {
+            "type": "string"
+          },
+          "capitalisedPenalty": {
+            "type": "string"
+          },
           "credit": {
             "type": "string"
           },
@@ -6264,6 +6273,9 @@
               "$ref": "#/components/schemas/ScheduleRow"
             },
             "type": "array"
+          },
+          "fee": {
+            "type": "string"
           },
           "firstChanged": {
             "format": "int32",
@@ -6292,6 +6304,9 @@
           "loanNumber": {
             "type": "string"
           },
+          "newPrincipal": {
+            "type": "string"
+          },
           "outstandingPrincipal": {
             "type": "string"
           },
@@ -6311,6 +6326,9 @@
         "properties": {
           "amount": {
             "type": "string"
+          },
+          "capitaliseArrears": {
+            "type": "boolean"
           },
           "graceMonths": {
             "format": "int32",
@@ -6348,6 +6366,9 @@
           "amount": {
             "type": "string"
           },
+          "capitaliseArrears": {
+            "type": "boolean"
+          },
           "graceMonths": {
             "format": "int32",
             "type": "integer"
@@ -6371,6 +6392,15 @@
             "format": "date",
             "type": "string"
           },
+          "capitaliseArrears": {
+            "type": "boolean"
+          },
+          "capitalisedInterest": {
+            "type": "string"
+          },
+          "capitalisedPenalty": {
+            "type": "string"
+          },
           "decidedAt": {
             "format": "date-time",
             "type": "string"
@@ -6379,6 +6409,9 @@
             "type": "string"
           },
           "decisionReason": {
+            "type": "string"
+          },
+          "fee": {
             "type": "string"
           },
           "fromVersion": {
@@ -6504,6 +6537,60 @@
           "targetReference",
           "targetType"
         ],
+        "type": "object"
+      },
+      "RestructureSettingsRequest": {
+        "properties": {
+          "capitaliseAllowed": {
+            "type": "boolean"
+          },
+          "feeFlat": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "feeMax": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "feePercent": {
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "capitaliseAllowed",
+          "feeFlat",
+          "feePercent"
+        ],
+        "type": "object"
+      },
+      "RestructureSettingsView": {
+        "properties": {
+          "capitaliseAllowed": {
+            "type": "boolean"
+          },
+          "defaults": {
+            "type": "boolean"
+          },
+          "feeFlat": {
+            "type": "string"
+          },
+          "feeMax": {
+            "type": "string"
+          },
+          "feePercent": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ResultRequest": {
@@ -13566,6 +13653,54 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RescheduleView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "loan-reschedule-controller"
+        ]
+      }
+    },
+    "/api/v1/lending/restructure-settings": {
+      "get": {
+        "operationId": "LoanReschedule_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestructureSettingsView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "loan-reschedule-controller"
+        ]
+      },
+      "put": {
+        "operationId": "LoanReschedule_saveSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestructureSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestructureSettingsView"
                 }
               }
             },

@@ -797,6 +797,56 @@ describe("screens", () => {
       kind: "RESTRUCTURE", instalments: 12, graceMonths: 1, reason: "Member's income fell; plan agreed", idempotencyKey: expect.any(String) });
   });
 
+  it("lets an officer capitalise arrears in a restructure, and finance set the restructure fee", async () => {
+    const preview = { loanNumber: "LN26-0000011", kind: "RESTRUCTURE", businessDate: "2026-11-29", outstandingPrincipal: "12000.00",
+      stillDueNow: "0.00", credit: "0.00", instalments: 12, instalmentAmount: "1350.10", firstDue: "2026-12-01",
+      interestBefore: "2340.00", interestAfter: "2900.00", firstChanged: 3, current: [], proposed: [], capitaliseArrears: true,
+      capitalisedInterest: "690.00", capitalisedPenalty: "400.00", fee: "380.00", newPrincipal: "13470.00" };
+    const { api, calls } = fakeApi({
+      "GET /api/v1/lending/loans/LN26-0000011/guarantees": () => noGuarantees("LN26-0000011"),
+      "GET /api/v1/lending/loans/LN26-0000011/schedule": () => ({ loanNumber: "LN26-0000011", status: "ACTIVE", scheduleVersion: 1,
+        restructured: false, installments: [] }),
+      "GET /api/v1/lending/loans/LN26-0000011/settlement": () => ({ loanNumber: "LN26-0000011", status: "ACTIVE", canSettle: false,
+        businessDate: "2026-11-29", currency: "KES", principal: "12000.00", interest: "690.00", penalty: "400.00", payoff: "13090.00",
+        interestWaived: "0.00", creditHeld: "0.00", stillToPay: "13090.00" }),
+      "GET /api/v1/lending/loans/LN26-0000011/reschedules": () => [],
+      "GET /api/v1/lending/restructure-settings": () => ({ capitaliseAllowed: true, feeFlat: "200.00", feePercent: "1.5", feeMax: "1000.00",
+        updatedBy: "user:fin-1", defaults: false }),
+      "POST /api/v1/lending/loans/LN26-0000011/reschedules/preview": () => preview,
+    });
+    renderAt("/loans/LN26-0000011", session("officer-1", "LOAN_OFFICER"), api);
+    await userEvent.click(await screen.findByLabelText("Capitalise overdue interest and penalties"));
+    await userEvent.click(screen.getByRole("button", { name: "Preview new schedule" }));
+    expect(await screen.findByText("Capitalised into principal")).toBeTruthy();
+    expect(screen.getByText("Restructure fee added to principal")).toBeTruthy();
+    expect(screen.getByText(/13,470\.00/)).toBeTruthy();
+    expect(calls.find((c) => c.path.endsWith("/preview"))?.body).toEqual({ kind: "RESTRUCTURE", instalments: 12, graceMonths: 0,
+      capitaliseArrears: true });
+
+    cleanup();
+    const fin = fakeApi({
+      "GET /api/v1/lending/restructure-settings": () => ({ capitaliseAllowed: false, feeFlat: "0.00", feePercent: "0", defaults: true }),
+      "PUT /api/v1/lending/restructure-settings": () => ({ capitaliseAllowed: true, feeFlat: "200.00", feePercent: "1.5", feeMax: "1000.00",
+        updatedBy: "user:fin-1", defaults: false }),
+    });
+    renderAt("/reschedules", session("fin-1", "FINANCE"), fin.api);
+    await userEvent.click(await screen.findByLabelText("Restructures may capitalise arrears"));
+    await userEvent.clear(screen.getByLabelText("Flat fee (KES)"));
+    await userEvent.type(screen.getByLabelText("Flat fee (KES)"), "200");
+    await userEvent.clear(screen.getByLabelText("Fee % of principal outstanding"));
+    await userEvent.type(screen.getByLabelText("Fee % of principal outstanding"), "11");
+    const save = screen.getByRole("button", { name: "Save restructure settings" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    await userEvent.clear(screen.getByLabelText("Fee % of principal outstanding"));
+    await userEvent.type(screen.getByLabelText("Fee % of principal outstanding"), "1.5");
+    await userEvent.type(screen.getByLabelText("Fee cap (KES, empty for none)"), "1000");
+    await userEvent.click(save);
+    expect((await screen.findByRole("status")).textContent).toContain("Restructure settings saved.");
+    expect(fin.calls.find((c) => c.method === "PUT")?.body).toEqual({ capitaliseAllowed: true, feeFlat: "200", feePercent: "1.5", feeMax: "1000" });
+    expect(screen.queryByText("Nothing is waiting.")).toBeNull();
+    expect(fin.calls.some((c) => c.path === "/api/v1/lending/reschedules")).toBe(false);
+  });
+
   it("lets a branch manager see the proposed schedule and approve another person's prepayment", async () => {
     const pending = { rescheduleId: "rs-2", loanNumber: "LN26-0000010", kind: "PREPAYMENT", status: "REQUESTED", businessDate: "2026-11-28",
       graceMonths: 0, prepayment: "3000.00", prepaymentMode: "SHORTEN_TERM", reason: "Member paid ahead and asked to finish sooner",
@@ -1713,7 +1763,7 @@ describe("screens", () => {
     await userEvent.click(screen.getByRole("link", { name: "savings-interest:x:2026-11-30" }));
     expect(await screen.findByText("2000000014")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Loan limits", "Guarantor calls", "Member shares", "Fixed deposits", "Savings rates", "Members leaving", "General ledger", "Prudential returns",
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Loan limits", "Guarantor calls", "Member shares", "Fixed deposits", "Savings rates", "Members leaving", "Reschedules", "General ledger", "Prudential returns",
       "SASRA returns", "Statement forms", "M-Pesa statements", "B2C float", "Provisioning", "Year-end close", "Appropriations", "Dividends"]);
   });
 

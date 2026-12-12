@@ -1508,6 +1508,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lending/restructure-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LoanReschedule_settings"];
+        put: operations["LoanReschedule_saveSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lending/write-offs": {
         parameters: {
             query?: never;
@@ -6339,8 +6355,12 @@ export interface components {
         ReschedulePreview: {
             /** Format: date */
             businessDate?: string;
+            capitaliseArrears?: boolean;
+            capitalisedInterest?: string;
+            capitalisedPenalty?: string;
             credit?: string;
             current?: components["schemas"]["ScheduleRow"][];
+            fee?: string;
             /** Format: int32 */
             firstChanged?: number;
             /** Format: date */
@@ -6352,12 +6372,14 @@ export interface components {
             interestBefore?: string;
             kind?: string;
             loanNumber?: string;
+            newPrincipal?: string;
             outstandingPrincipal?: string;
             proposed?: components["schemas"]["ScheduleRow"][];
             stillDueNow?: string;
         };
         RescheduleRequest: {
             amount?: string;
+            capitaliseArrears?: boolean;
             /** Format: int32 */
             graceMonths?: number;
             idempotencyKey: string;
@@ -6369,6 +6391,7 @@ export interface components {
         };
         RescheduleTerms: {
             amount?: string;
+            capitaliseArrears?: boolean;
             /** Format: int32 */
             graceMonths?: number;
             /** Format: int32 */
@@ -6379,10 +6402,14 @@ export interface components {
         RescheduleView: {
             /** Format: date */
             businessDate?: string;
+            capitaliseArrears?: boolean;
+            capitalisedInterest?: string;
+            capitalisedPenalty?: string;
             /** Format: date-time */
             decidedAt?: string;
             decidedBy?: string;
             decisionReason?: string;
+            fee?: string;
             /** Format: int32 */
             fromVersion?: number;
             /** Format: int32 */
@@ -6428,6 +6455,22 @@ export interface components {
             targetReference: string;
             /** @enum {string} */
             targetType: "DEPOSIT_ACCOUNT" | "LOAN";
+        };
+        RestructureSettingsRequest: {
+            capitaliseAllowed: boolean;
+            feeFlat: number;
+            feeMax?: number;
+            feePercent: number;
+        };
+        RestructureSettingsView: {
+            capitaliseAllowed?: boolean;
+            defaults?: boolean;
+            feeFlat?: string;
+            feeMax?: string;
+            feePercent?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            updatedBy?: string;
         };
         ResultRequest: {
             amount?: string;
@@ -10075,6 +10118,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RescheduleView"];
+                };
+            };
+        };
+    };
+    LoanReschedule_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestructureSettingsView"];
+                };
+            };
+        };
+    };
+    LoanReschedule_saveSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestructureSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestructureSettingsView"];
                 };
             };
         };

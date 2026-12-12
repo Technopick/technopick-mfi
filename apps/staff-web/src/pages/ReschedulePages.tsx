@@ -10,14 +10,22 @@ import { useAction, useLoad } from "../hooks";
 type Preview = Schemas["ReschedulePreview"];
 type Reschedule = Schemas["RescheduleView"];
 type Row = Schemas["ScheduleRow"];
+type Settings = Schemas["RestructureSettingsView"];
 
 const KIND_TEXT: Record<string, string> = { RESTRUCTURE: "Restructure", PREPAYMENT: "Partial prepayment" };
 const MODE_TEXT: Record<string, string> = { SHORTEN_TERM: "shorter term", REDUCE_INSTALMENT: "lower instalment" };
 
 function describe(r: Reschedule): string {
-  return r.kind === "RESTRUCTURE"
-    ? `${r.instalments} instalments${r.graceMonths ? ` after ${r.graceMonths} interest-only month(s)` : ""}`
-    : `KES ${r.prepayment} prepaid, ${MODE_TEXT[r.prepaymentMode ?? ""] ?? r.prepaymentMode}`;
+  if (r.kind !== "RESTRUCTURE") return `KES ${r.prepayment} prepaid, ${MODE_TEXT[r.prepaymentMode ?? ""] ?? r.prepaymentMode}`;
+  const extras: string[] = [];
+  if (r.capitaliseArrears) {
+    extras.push(r.capitalisedInterest != null
+      ? `arrears capitalised (interest KES ${r.capitalisedInterest}, penalties KES ${r.capitalisedPenalty})`
+      : "overdue interest and penalties capitalised");
+  }
+  if (r.fee && Number(r.fee) > 0) extras.push(`restructure fee KES ${r.fee} added`);
+  return `${r.instalments} instalments${r.graceMonths ? ` after ${r.graceMonths} interest-only month(s)` : ""}`
+    + (extras.length ? `; ${extras.join("; ")}` : "");
 }
 
 function Rows({ rows, caption }: { rows: Row[]; caption: string }) {
@@ -68,14 +76,17 @@ export function ReschedulePanel({ loanNumber, onChange }: { loanNumber: string; 
   const [grace, setGrace] = useState("0");
   const [amount, setAmount] = useState("");
   const [mode, setMode] = useState("SHORTEN_TERM");
+  const [capitalise, setCapitalise] = useState(false);
   const [reason, setReason] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [key, setKey] = useState(newIdempotencyKey);
   const [notice, setNotice] = useState<string | null>(null);
   const canRequest = hasAnyRole(session, "LOAN_OFFICER", "BRANCH_MANAGER");
   const canPreview = hasAnyRole(session, "LOAN_OFFICER", "BRANCH_MANAGER", "SUPERVISOR");
+  const settings = useLoad<Settings>(canPreview ? "/api/v1/lending/restructure-settings" : null);
+  const canCapitalise = settings.data?.capitaliseAllowed === true;
   const terms = kind === "RESTRUCTURE"
-    ? { kind, instalments: Number(instalments), graceMonths: Number(grace) }
+    ? { kind, instalments: Number(instalments), graceMonths: Number(grace), ...(canCapitalise && capitalise ? { capitaliseArrears: true } : {}) }
     : { kind, amount: amount.trim(), mode };
   const pending = history.data?.find((r) => r.status === "REQUESTED");
 
@@ -99,7 +110,8 @@ export function ReschedulePanel({ loanNumber, onChange }: { loanNumber: string; 
   }
 
   async function showPending(r: Reschedule) {
-    const t = r.kind === "RESTRUCTURE" ? { kind: r.kind, instalments: r.instalments, graceMonths: r.graceMonths }
+    const t = r.kind === "RESTRUCTURE"
+      ? { kind: r.kind, instalments: r.instalments, graceMonths: r.graceMonths, ...(r.capitaliseArrears ? { capitaliseArrears: true } : {}) }
       : { kind: r.kind, amount: r.prepayment, mode: r.prepaymentMode };
     const p = await previewAction.run(() => api.post<Preview>(`/api/v1/lending/loans/${encodeURIComponent(loanNumber)}/reschedules/preview`, t));
     setPreview(p ?? null);
@@ -138,6 +150,10 @@ export function ReschedulePanel({ loanNumber, onChange }: { loanNumber: string; 
             <>
               <label>Instalments<input type="number" min={1} max={120} value={instalments} onChange={(e) => setInstalments(e.target.value)} /></label>
               <label>Interest-only months first<input type="number" min={0} max={12} value={grace} onChange={(e) => setGrace(e.target.value)} /></label>
+              {canCapitalise && (
+                <label className="check"><input type="checkbox" checked={capitalise}
+                  onChange={(e) => { setCapitalise(e.target.checked); setPreview(null); }} /> Capitalise overdue interest and penalties</label>
+              )}
             </>
           ) : (
             <>
@@ -161,6 +177,14 @@ export function ReschedulePanel({ loanNumber, onChange }: { loanNumber: string; 
             <div><dt>Instalments</dt><dd>{preview.instalments}, usually <Money amount={preview.instalmentAmount} />, first due {preview.firstDue}</dd></div>
             <div><dt>Interest still to come</dt><dd><Money amount={preview.interestBefore} /> now, <Money amount={preview.interestAfter} /> after</dd></div>
             {preview.kind === "PREPAYMENT" && <div><dt>Member's credit</dt><dd><Money amount={preview.credit} /></dd></div>}
+            {preview.capitaliseArrears && (
+              <div><dt>Capitalised into principal</dt><dd>interest <Money amount={preview.capitalisedInterest} />, penalties{" "}
+                <Money amount={preview.capitalisedPenalty} /></dd></div>
+            )}
+            {Number(preview.fee ?? 0) > 0 && <div><dt>Restructure fee added to principal</dt><dd><Money amount={preview.fee} /></dd></div>}
+            {preview.kind === "RESTRUCTURE" && preview.newPrincipal !== preview.outstandingPrincipal && (
+              <div><dt>New principal outstanding</dt><dd><Money amount={preview.newPrincipal} /></dd></div>
+            )}
           </dl>
           <Rows rows={preview.proposed ?? []} caption="Proposed schedule from the next instalment" />
           {preview.kind === "PREPAYMENT" && (
@@ -194,16 +218,71 @@ export function ReschedulePanel({ loanNumber, onChange }: { loanNumber: string; 
   );
 }
 
-/** Reschedules waiting for a branch manager or supervisor. */
+/** Restructure settings (ADR-0070): finance edits; branch managers and supervisors read. */
+function RestructureSettingsSection() {
+  const api = useApi();
+  const { session } = useAuth();
+  const canEdit = hasAnyRole(session, "FINANCE");
+  const settings = useLoad<Settings>("/api/v1/lending/restructure-settings");
+  const action = useAction();
+  const [draft, setDraft] = useState<{ capitalise: boolean; flat: string; percent: string; max: string } | null>(null);
+  const [saved, setSaved] = useState(false);
+  const s = settings.data;
+  const d = draft ?? (s ? { capitalise: s.capitaliseAllowed ?? false, flat: s.feeFlat ?? "0", percent: s.feePercent ?? "0", max: s.feeMax ?? "" } : null);
+  const money = /^\d{1,7}(\.\d{1,2})?$/;
+  const ready = d !== null && money.test(d.flat) && /^\d{1,2}(\.\d{1,4})?$/.test(d.percent) && Number(d.percent) <= 10
+    && (d.max === "" || (money.test(d.max) && Number(d.max) > 0));
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!d) return;
+    const r = await action.run(() => api.put<Settings>("/api/v1/lending/restructure-settings", {
+      capitaliseAllowed: d.capitalise, feeFlat: d.flat, feePercent: d.percent, feeMax: d.max === "" ? null : d.max }));
+    if (r) {
+      setDraft(null);
+      setSaved(true);
+      settings.reload();
+    }
+  }
+  return (
+    <Section title="Restructure settings">
+      <ProblemBox problem={settings.error ?? action.error} />
+      {saved && <p className="ok" role="status">Restructure settings saved.</p>}
+      <p className="muted">Capitalising adds a loan&apos;s overdue interest and penalties to its principal when it is restructured
+        (never while interest is held in suspense). The restructure fee is a flat amount plus a share of the principal outstanding,
+        optionally capped, added to principal and taken to fee income.</p>
+      {settings.loading && !s ? <Loading /> : d && (canEdit ? (
+        <form onSubmit={(e) => void save(e)}>
+          <div className="form">
+            <label className="check"><input type="checkbox" checked={d.capitalise}
+              onChange={(e) => setDraft({ ...d, capitalise: e.target.checked })} /> Restructures may capitalise arrears</label>
+            <label>Flat fee (KES)<input inputMode="decimal" value={d.flat} onChange={(e) => setDraft({ ...d, flat: e.target.value })} /></label>
+            <label>Fee % of principal outstanding<input inputMode="decimal" value={d.percent}
+              onChange={(e) => setDraft({ ...d, percent: e.target.value })} /></label>
+            <label>Fee cap (KES, empty for none)<input inputMode="decimal" value={d.max} onChange={(e) => setDraft({ ...d, max: e.target.value })} /></label>
+          </div>
+          <div className="actions"><button type="submit" disabled={action.busy || !ready}>Save restructure settings</button></div>
+        </form>
+      ) : (
+        <p>Capitalising arrears is {d.capitalise ? "allowed" : "switched off"}. Restructure fee: KES {d.flat} plus {d.percent}% of
+          principal outstanding{d.max ? `, at most KES ${d.max}` : ""}.{s?.updatedBy ? ` Set by ${s.updatedBy}.` : " (defaults)"}</p>
+      ))}
+    </Section>
+  );
+}
+
+/** Reschedules waiting for a branch manager or supervisor; restructure settings. */
 export function ReschedulesPage() {
-  const pending = useLoad<Reschedule[]>("/api/v1/lending/reschedules");
+  const { session } = useAuth();
+  const canDecide = hasAnyRole(session, "BRANCH_MANAGER", "SUPERVISOR");
+  const pending = useLoad<Reschedule[]>(canDecide ? "/api/v1/lending/reschedules" : null);
   const [notice, setNotice] = useState<string | null>(null);
   return (
     <>
-      <h1>Loan reschedules waiting for approval</h1>
+      <h1>Loan reschedules</h1>
       <ProblemBox problem={pending.error} />
       {notice && <p className="ok" role="status">{notice}</p>}
-      <Section title="Waiting">
+      <RestructureSettingsSection />
+      {canDecide && <Section title="Waiting">
         {pending.loading && !pending.data ? <Loading /> : !pending.data?.length ? <Empty>Nothing is waiting.</Empty> : (
           <table>
             <thead><tr><th>Loan</th><th>Change</th><th>Reason</th><th>Requested</th><th /></tr></thead>
@@ -218,7 +297,7 @@ export function ReschedulesPage() {
           </table>
         )}
         <p className="muted small">Open each loan to see the proposed schedule before approving. Approval must be on the day of the request.</p>
-      </Section>
+      </Section>}
     </>
   );
 }
