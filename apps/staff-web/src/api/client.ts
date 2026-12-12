@@ -64,7 +64,7 @@ export function createApi(baseUrl: string, token: () => string | null, fetchFn: 
     return (text ? JSON.parse(text) : undefined) as T;
   }
   async function download(path: string): Promise<Download> {
-    const response = await fetchFn(baseUrl + path, { method: "GET", headers: headersFor("application/pdf, application/problem+json") });
+    const response = await fetchFn(baseUrl + path, { method: "GET", headers: headersFor("application/pdf, application/json, application/problem+json") });
     if (!response.ok) return fail(response);
     const disposition = response.headers.get("Content-Disposition") ?? "";
     const name = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? "download";

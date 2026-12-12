@@ -1714,7 +1714,7 @@ describe("screens", () => {
     expect(await screen.findByText("2000000014")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Loan limits", "Guarantor calls", "Member shares", "Fixed deposits", "Members leaving", "General ledger", "Prudential returns",
-      "M-Pesa statements", "B2C float", "Provisioning", "Year-end close", "Appropriations", "Dividends"]);
+      "SASRA returns", "M-Pesa statements", "B2C float", "Provisioning", "Year-end close", "Appropriations", "Dividends"]);
   });
 
   it("flags control accounts that do not match their records", async () => {
@@ -1924,5 +1924,76 @@ describe("screens", () => {
     expect(screen.getByText(/Statutory reserve: 3200-STATUTORY Statutory reserve 670.00/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Approve and post" }));
     await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/accounting/appropriations/ap-1/approve")).toBe(true));
+  });
+
+  it("shows Form 3 in the official bands, lets finance prepare a return and lets two other people sign it", async () => {
+    const row = (band: number, range: string, depositType: string, accounts: number, amount: string) =>
+      ({ band, range, depositType, accounts, amount, amountThousands: String(Math.round(Number(amount) / 1000)) });
+    const deposits = { asOf: "2026-11-30", currency: "KES", totalAccounts: 10, totalAmount: "365900.00", totalAmountThousands: "366",
+      accruedInterestIncluded: "45.00", notes: ["Amounts include interest accrued and not yet credited (45.00), as the form's footnote asks."],
+      rows: [row(1, "Less than 50,000", "NON_WITHDRAWABLE", 0, "0.00"), row(1, "Less than 50,000", "SAVINGS", 7, "172799.00"),
+        row(2, "50,000 to 100,000", "SAVINGS", 3, "193101.00")], totals: [], overdrawn: [] };
+    const prepared = { submissionId: "s-1", returnCode: "FORM3_DEPOSITS", form: "Form 3", title: "Statement of deposit return",
+      periodEnd: "2026-11-30", dueDate: "2026-12-15", status: "PREPARED", sha256: "ab".repeat(32), preparedBy: "user:fin-1",
+      preparedAt: "2026-12-02T08:00:00Z", late: false };
+    let list: unknown[] = [];
+    const { api, calls } = fakeApi({
+      "GET /api/v1/regulatory/submissions": () => list,
+      "GET /api/v1/regulatory/deposit-products": () => [{ productCode: "SAVP", name: "Member savings", depositType: "SAVINGS" }],
+      "PUT /api/v1/regulatory/deposit-products/SAVP": () => ({ productCode: "SAVP", depositType: "NON_WITHDRAWABLE", setBy: "user:fin-1" }),
+      "GET /api/v1/regulatory/deposit-return?asOf=2026-11-30": () => deposits,
+      "POST /api/v1/regulatory/submissions": () => { list = [prepared]; return prepared; },
+    });
+    renderAt("/regulatory/returns", session("fin-1", "FINANCE"), api);
+    const asOf = await screen.findByLabelText("As at (a closed day, usually a month end)");
+    await userEvent.clear(asOf);
+    await userEvent.type(asOf, "2026-11-30");
+    await userEvent.click(screen.getByRole("button", { name: "Show deposits" }));
+    expect(await screen.findByText("Deposits at 2026-11-30 (amounts include accrued interest)")).toBeTruthy();
+    expect(screen.getAllByText("Less than 50,000").length).toBe(2);
+    expect(screen.getByText("366")).toBeTruthy();
+    await userEvent.selectOptions(screen.getByLabelText("Type of deposit for SAVP"), "NON_WITHDRAWABLE");
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    const period = screen.getByLabelText("Period end");
+    await userEvent.clear(period);
+    await userEvent.type(period, "2026-11-30");
+    await userEvent.click(screen.getByRole("button", { name: "Prepare return" }));
+    expect(await screen.findByText(/Form 3 for 2026-11-30 prepared \(due 2026-12-15\)/)).toBeTruthy();
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ returnCode: "FORM3_DEPOSITS", periodEnd: "2026-11-30" });
+    // the preparer cannot sign
+    expect(await screen.findByText("You prepared it: two other people sign.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sign as authorising signatory" })).toBeNull();
+  });
+
+  it("lets a supervisor sign a return, and finance record the submission of a certified one", async () => {
+    const base = { returnCode: "FORM3_DEPOSITS", form: "Form 3", title: "Statement of deposit return", periodEnd: "2026-11-30",
+      dueDate: "2026-12-15", sha256: "cd".repeat(32), preparedBy: "user:fin-1", preparedAt: "2026-12-02T08:00:00Z", late: false };
+    const { api, calls } = fakeApi({
+      "GET /api/v1/regulatory/submissions": () => [{ ...base, submissionId: "s-1", status: "PREPARED", signatory1: "user:fin-2" },
+        { ...base, submissionId: "s-2", returnCode: "FORM1_CAPITAL", form: "Form 1", status: "CERTIFIED", signatory1: "user:fin-2",
+          signatory2: "user:sup-1" }],
+      "GET /api/v1/regulatory/deposit-products": () => [],
+      "POST /api/v1/regulatory/submissions/s-1/sign": () => ({ ...base, submissionId: "s-1", status: "CERTIFIED" }),
+    });
+    renderAt("/regulatory/returns", session("sup-1", "SUPERVISOR"), api);
+    await userEvent.click(await screen.findByRole("button", { name: "Sign as authorising signatory" }));
+    await waitFor(() => expect(calls.some((c) => c.path === "/api/v1/regulatory/submissions/s-1/sign")).toBe(true));
+    // a supervisor neither prepares nor records the submission
+    expect(screen.queryByRole("button", { name: "Prepare return" })).toBeNull();
+    expect(screen.queryByLabelText("SASRA reference for Form 1")).toBeNull();
+
+    const fin = fakeApi({
+      "GET /api/v1/regulatory/submissions": () => [{ ...base, submissionId: "s-2", returnCode: "FORM1_CAPITAL", form: "Form 1",
+        status: "CERTIFIED", signatory1: "user:fin-2", signatory2: "user:sup-1" }],
+      "GET /api/v1/regulatory/deposit-products": () => [],
+      "POST /api/v1/regulatory/submissions/s-2/submitted": () => ({ ...base, submissionId: "s-2", status: "SUBMITTED" }),
+    });
+    cleanup();
+    renderAt("/regulatory/returns", session("fin-1", "FINANCE"), fin.api);
+    await userEvent.type(await screen.findByLabelText("SASRA reference for Form 1"), "SASRA-2026-11-007");
+    await userEvent.type(screen.getByLabelText("Date submitted for Form 1"), "2026-12-10");
+    await userEvent.click(screen.getByRole("button", { name: "Record submission" }));
+    await waitFor(() => expect(fin.calls.find((c) => c.method === "POST")?.body)
+      .toEqual({ reference: "SASRA-2026-11-007", submittedOn: "2026-12-10" }));
   });
 });

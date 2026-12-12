@@ -2852,6 +2852,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/regulatory/deposit-products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Return_depositProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/deposit-products/{productCode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["Return_setDepositProduct"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/deposit-return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Return_depositReturn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/regulatory/mapping": {
         parameters: {
             query?: never;
@@ -2910,6 +2958,102 @@ export interface paths {
         get: operations["Regulatory_settings"];
         put: operations["Regulatory_updateSettings"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Return_list"];
+        put?: never;
+        post: operations["Return_prepare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/submissions/{submissionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Return_submission"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/submissions/{submissionId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Return_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/submissions/{submissionId}/sign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Return_sign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/submissions/{submissionId}/submitted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Return_submitted"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/submissions/{submissionId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Return_withdraw"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4273,6 +4417,48 @@ export interface components {
             kind?: string;
             value?: string;
         };
+        DepositProductType: {
+            depositType?: string;
+            name?: string;
+            productCode?: string;
+            /** Format: date-time */
+            setAt?: string;
+            setBy?: string;
+        };
+        DepositProductTypeRequest: {
+            depositType: string;
+        };
+        DepositReturn: {
+            accruedInterestIncluded?: string;
+            /** Format: date */
+            asOf?: string;
+            currency?: string;
+            notes?: string[];
+            overdrawn?: components["schemas"]["OverdrawnAccount"][];
+            rows?: components["schemas"]["DepositRow"][];
+            /** Format: int32 */
+            totalAccounts?: number;
+            totalAmount?: string;
+            totalAmountThousands?: string;
+            totals?: components["schemas"]["DepositTypeTotal"][];
+        };
+        DepositRow: {
+            /** Format: int32 */
+            accounts?: number;
+            amount?: string;
+            amountThousands?: string;
+            /** Format: int32 */
+            band?: number;
+            depositType?: string;
+            range?: string;
+        };
+        DepositTypeTotal: {
+            /** Format: int32 */
+            accounts?: number;
+            amount?: string;
+            amountThousands?: string;
+            depositType?: string;
+        };
         DisbursementCreated: {
             amount?: string;
             /** Format: uuid */
@@ -5038,6 +5224,16 @@ export interface components {
             totalExpenses?: string;
             totalIncome?: string;
         };
+        Investments: {
+            checks?: components["schemas"]["LimitCheck"][];
+            coreCapital?: string;
+            financialInvestments?: string;
+            landAndBuildings?: string;
+            lines?: components["schemas"]["ReturnLine"][];
+            nonEarningAssets?: string;
+            totalAssets?: string;
+            totalDeposits?: string;
+        };
         JournalLineRequest: {
             accountCode: string;
             amount: string;
@@ -5045,6 +5241,16 @@ export interface components {
             narrative?: string;
             /** @enum {string} */
             side: "DEBIT" | "CREDIT";
+        };
+        LimitCheck: {
+            code?: string;
+            denominator?: string;
+            excessPct?: string;
+            label?: string;
+            limitPct?: string;
+            numerator?: string;
+            valuePct?: string;
+            withinLimit?: boolean;
         };
         Liquidity: {
             checks?: components["schemas"]["RatioCheck"][];
@@ -5359,6 +5565,11 @@ export interface components {
             teller?: string;
             tillCode?: string;
         };
+        OverdrawnAccount: {
+            accountNumber?: string;
+            balance?: string;
+            productCode?: string;
+        };
         PeriodCloseRequest: {
             note?: string;
         };
@@ -5403,12 +5614,18 @@ export interface components {
             closedWithCredit?: components["schemas"]["ClosedWithCredit"][];
             loansInArrears?: components["schemas"]["LoanInArrears"][];
         };
+        PrepareReturnRequest: {
+            /** Format: date */
+            periodEnd: string;
+            returnCode: string;
+        };
         PrudentialReturn: {
             /** Format: date */
             asOf?: string;
             capital?: components["schemas"]["CapitalAdequacy"];
             classification?: components["schemas"]["RiskClassification"];
             currency?: string;
+            investments?: components["schemas"]["Investments"];
             liquidity?: components["schemas"]["Liquidity"];
             notes?: string[];
             periodClosed?: boolean;
@@ -5678,6 +5895,43 @@ export interface components {
             amount?: string;
             label?: string;
             line?: string;
+        };
+        ReturnSubmissionView: {
+            /** Format: date */
+            dueDate?: string;
+            form?: string;
+            late?: boolean;
+            /** Format: date */
+            periodEnd?: string;
+            /** Format: date-time */
+            preparedAt?: string;
+            preparedBy?: string;
+            returnCode?: string;
+            sha256?: string;
+            signatory1?: string;
+            signatory2?: string;
+            /** Format: date-time */
+            signed1At?: string;
+            /** Format: date-time */
+            signed2At?: string;
+            status?: string;
+            /** Format: uuid */
+            submissionId?: string;
+            submittedBy?: string;
+            /** Format: date */
+            submittedOn?: string;
+            submittedReference?: string;
+            title?: string;
+            withdrawnBy?: string;
+            withdrawnReason?: string;
+        };
+        ReturnSubmittedRequest: {
+            reference: string;
+            /** Format: date */
+            submittedOn: string;
+        };
+        ReturnWithdrawRequest: {
+            reason: string;
         };
         ReverseRequest: {
             correlationId?: string;
@@ -11267,6 +11521,74 @@ export interface operations {
             };
         };
     };
+    Return_depositProducts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositProductType"][];
+                };
+            };
+        };
+    };
+    Return_setDepositProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepositProductTypeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositProductType"];
+                };
+            };
+        };
+    };
+    Return_depositReturn: {
+        parameters: {
+            query?: {
+                asOf?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositReturn"];
+                };
+            };
+        };
+    };
     Regulatory_mapping: {
         parameters: {
             query?: never;
@@ -11396,6 +11718,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrudentialSettingsView"];
+                };
+            };
+        };
+    };
+    Return_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnSubmissionView"][];
+                };
+            };
+        };
+    };
+    Return_prepare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrepareReturnRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnSubmissionView"];
+                };
+            };
+        };
+    };
+    Return_submission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnSubmissionView"];
+                };
+            };
+        };
+    };
+    Return_content: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+        };
+    };
+    Return_sign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnSubmissionView"];
+                };
+            };
+        };
+    };
+    Return_submitted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnSubmittedRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnSubmissionView"];
+                };
+            };
+        };
+    };
+    Return_withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnWithdrawRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnSubmissionView"];
                 };
             };
         };

@@ -12,7 +12,27 @@ type Defined<T> = { [K in keyof T]-?: NonNullable<T[K]> };
 /** The server always sends these parts; the generated types mark every field optional. */
 type PrudentialReturn = Defined<Schemas["PrudentialReturn"]> & {
   classification: Defined<Schemas["RiskClassification"]>; capital: Defined<Schemas["CapitalAdequacy"]>; liquidity: Defined<Schemas["Liquidity"]>;
+  investments: Defined<Schemas["Investments"]>;
 };
+type LimitCheck = Schemas["LimitCheck"];
+
+function Limits({ checks }: { checks?: LimitCheck[] }) {
+  return (
+    <table>
+      <thead><tr><th>Limit</th><th className="num">Figure</th><th className="num">Limit</th><th className="num">Excess (deficiency)</th><th>Result</th></tr></thead>
+      <tbody>{(checks ?? []).map((c) => (
+        <tr key={c.code}>
+          <td>{c.label}<div className="muted small">{fmt(c.numerator)} / {fmt(c.denominator)}</div></td>
+          <td className="num">{c.valuePct != null ? `${c.valuePct}%` : "n/a"}</td>
+          <td className="num">{c.limitPct}%</td>
+          <td className="num">{c.excessPct != null ? `${c.excessPct}%` : ""}</td>
+          <td><span className={`status ${c.withinLimit === true ? "status-completed" : c.withinLimit === false ? "status-failed" : ""}`}>
+            {c.withinLimit === true ? "Within" : c.withinLimit === false ? "Above the limit" : "Nothing to measure"}</span></td>
+        </tr>
+      ))}</tbody>
+    </table>
+  );
+}
 type ReturnLine = Schemas["ReturnLine"];
 type RatioCheck = Schemas["RatioCheck"];
 type ClassifiedLoan = Schemas["ClassifiedLoan"];
@@ -95,7 +115,7 @@ export function PrudentialPage() {
 
   return (
     <>
-      <p><Link to="/ledger">General ledger</Link>{hasAnyRole(session, "FINANCE") && <> · <Link to="/regulatory/setup">Settings and account mapping</Link></>}</p>
+      <p><Link to="/ledger">General ledger</Link>{hasAnyRole(session, "FINANCE") && <> · <Link to="/regulatory/setup">Settings and account mapping</Link></>} · <Link to="/regulatory/returns">SASRA returns register</Link></p>
       <h1>Prudential returns</h1>
       <form className="search" onSubmit={(e) => {
         e.preventDefault();
@@ -173,6 +193,13 @@ export function PrudentialPage() {
               </div>
             )}
           </Section>
+
+          {r.investments && <Section title="Investments and non-earning assets (Regulation 48; Form 5)">
+            <Limits checks={r.investments.checks} />
+            <p className="muted small">Land and buildings {fmt(r.investments.landAndBuildings)}; all non-earning assets {fmt(r.investments.nonEarningAssets)};
+              {" "}financial investments {fmt(r.investments.financialInvestments)}.</p>
+            <Lines lines={r.investments.lines} />
+          </Section>}
 
           {(r.unmappedBalanceSheetAccounts ?? []).length > 0 && (
             <Section title="Balance-sheet accounts not used in any line">

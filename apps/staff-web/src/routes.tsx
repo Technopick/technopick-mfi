@@ -22,6 +22,7 @@ import { MpesaStatementsPage } from "./pages/MpesaStatementsPage";
 import { PortfolioPage } from "./pages/PortfolioPage";
 import { ReconciliationPage } from "./pages/ReconciliationPage";
 import { PrudentialPage, RegulatorySetupPage } from "./pages/RegulatoryPages";
+import { SasraReturnsPage } from "./pages/SasraReturnsPage";
 import { CreditRefundsPage } from "./pages/SettlementPages";
 import { PinRequestsPage } from "./pages/MemberPinPages";
 import { SmsPage } from "./pages/SmsPages";
@@ -77,6 +78,7 @@ export const routes: RouteObject[] = [
       { path: "ledger/entries/:id", element: <JournalEntryPage /> },
       { path: "regulatory", element: <PrudentialPage /> },
       { path: "regulatory/setup", element: <RegulatorySetupPage /> },
+      { path: "regulatory/returns", element: <SasraReturnsPage /> },
       { path: "write-offs", element: <WriteOffsPage /> },
       { path: "credit-refunds", element: <CreditRefundsPage /> },
       { path: "pin-requests", element: <PinRequestsPage /> },

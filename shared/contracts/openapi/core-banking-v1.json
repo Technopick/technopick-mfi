@@ -1779,6 +1779,131 @@
         },
         "type": "object"
       },
+      "DepositProductType": {
+        "properties": {
+          "depositType": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "productCode": {
+            "type": "string"
+          },
+          "setAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "setBy": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DepositProductTypeRequest": {
+        "properties": {
+          "depositType": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "depositType"
+        ],
+        "type": "object"
+      },
+      "DepositReturn": {
+        "properties": {
+          "accruedInterestIncluded": {
+            "type": "string"
+          },
+          "asOf": {
+            "format": "date",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "overdrawn": {
+            "items": {
+              "$ref": "#/components/schemas/OverdrawnAccount"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/DepositRow"
+            },
+            "type": "array"
+          },
+          "totalAccounts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalAmount": {
+            "type": "string"
+          },
+          "totalAmountThousands": {
+            "type": "string"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/DepositTypeTotal"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "DepositRow": {
+        "properties": {
+          "accounts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "amountThousands": {
+            "type": "string"
+          },
+          "band": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "depositType": {
+            "type": "string"
+          },
+          "range": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DepositTypeTotal": {
+        "properties": {
+          "accounts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "amountThousands": {
+            "type": "string"
+          },
+          "depositType": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "DisbursementCreated": {
         "properties": {
           "amount": {
@@ -4018,6 +4143,41 @@
         },
         "type": "object"
       },
+      "Investments": {
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/LimitCheck"
+            },
+            "type": "array"
+          },
+          "coreCapital": {
+            "type": "string"
+          },
+          "financialInvestments": {
+            "type": "string"
+          },
+          "landAndBuildings": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnLine"
+            },
+            "type": "array"
+          },
+          "nonEarningAssets": {
+            "type": "string"
+          },
+          "totalAssets": {
+            "type": "string"
+          },
+          "totalDeposits": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "JournalLineRequest": {
         "properties": {
           "accountCode": {
@@ -4054,6 +4214,35 @@
           "branchCode",
           "side"
         ],
+        "type": "object"
+      },
+      "LimitCheck": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "denominator": {
+            "type": "string"
+          },
+          "excessPct": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "limitPct": {
+            "type": "string"
+          },
+          "numerator": {
+            "type": "string"
+          },
+          "valuePct": {
+            "type": "string"
+          },
+          "withinLimit": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "Liquidity": {
@@ -5002,6 +5191,20 @@
         },
         "type": "object"
       },
+      "OverdrawnAccount": {
+        "properties": {
+          "accountNumber": {
+            "type": "string"
+          },
+          "balance": {
+            "type": "string"
+          },
+          "productCode": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PeriodCloseRequest": {
         "properties": {
           "note": {
@@ -5125,6 +5328,23 @@
         },
         "type": "object"
       },
+      "PrepareReturnRequest": {
+        "properties": {
+          "periodEnd": {
+            "format": "date",
+            "type": "string"
+          },
+          "returnCode": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "periodEnd",
+          "returnCode"
+        ],
+        "type": "object"
+      },
       "PrudentialReturn": {
         "properties": {
           "asOf": {
@@ -5139,6 +5359,9 @@
           },
           "currency": {
             "type": "string"
+          },
+          "investments": {
+            "$ref": "#/components/schemas/Investments"
           },
           "liquidity": {
             "$ref": "#/components/schemas/Liquidity"
@@ -5917,6 +6140,109 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ReturnSubmissionView": {
+        "properties": {
+          "dueDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "form": {
+            "type": "string"
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "periodEnd": {
+            "format": "date",
+            "type": "string"
+          },
+          "preparedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "preparedBy": {
+            "type": "string"
+          },
+          "returnCode": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "signatory1": {
+            "type": "string"
+          },
+          "signatory2": {
+            "type": "string"
+          },
+          "signed1At": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "signed2At": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "submissionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "submittedBy": {
+            "type": "string"
+          },
+          "submittedOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "submittedReference": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "withdrawnBy": {
+            "type": "string"
+          },
+          "withdrawnReason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ReturnSubmittedRequest": {
+        "properties": {
+          "reference": {
+            "maxLength": 100,
+            "minLength": 3,
+            "type": "string"
+          },
+          "submittedOn": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "submittedOn"
+        ],
+        "type": "object"
+      },
+      "ReturnWithdrawRequest": {
+        "properties": {
+          "reason": {
+            "maxLength": 300,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
         "type": "object"
       },
       "ReverseRequest": {
@@ -15338,6 +15664,100 @@
         ]
       }
     },
+    "/api/v1/regulatory/deposit-products": {
+      "get": {
+        "operationId": "Return_depositProducts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DepositProductType"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "return-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/deposit-products/{productCode}": {
+      "put": {
+        "operationId": "Return_setDepositProduct",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productCode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepositProductTypeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepositProductType"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "return-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/deposit-return": {
+      "get": {
+        "operationId": "Return_depositReturn",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepositReturn"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "return-controller"
+        ]
+      }
+    },
     "/api/v1/regulatory/mapping": {
       "get": {
         "operationId": "Regulatory_mapping",
@@ -15504,6 +15924,232 @@
         },
         "tags": [
           "regulatory-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/submissions": {
+      "get": {
+        "operationId": "Return_list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReturnSubmissionView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "return-controller"
+        ]
+      },
+      "post": {
+        "operationId": "Return_prepare",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareReturnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnSubmissionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "return-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/submissions/{submissionId}": {
+      "get": {
+        "operationId": "Return_submission",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submissionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnSubmissionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "return-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/submissions/{submissionId}/content": {
+      "get": {
+        "operationId": "Return_content",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submissionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "return-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/submissions/{submissionId}/sign": {
+      "post": {
+        "operationId": "Return_sign",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submissionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnSubmissionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "return-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/submissions/{submissionId}/submitted": {
+      "post": {
+        "operationId": "Return_submitted",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submissionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnSubmittedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnSubmissionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "return-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/submissions/{submissionId}/withdraw": {
+      "post": {
+        "operationId": "Return_withdraw",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submissionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnWithdrawRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnSubmissionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "return-controller"
         ]
       }
     },
