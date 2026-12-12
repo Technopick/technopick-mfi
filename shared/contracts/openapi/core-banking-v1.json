@@ -627,6 +627,45 @@
         },
         "type": "object"
       },
+      "Calendar": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "holidays": {
+            "items": {
+              "$ref": "#/components/schemas/Holiday"
+            },
+            "type": "array"
+          },
+          "nextBusinessDay": {
+            "format": "date",
+            "type": "string"
+          },
+          "saturdayClosed": {
+            "type": "boolean"
+          },
+          "settingsUpdatedBy": {
+            "type": "string"
+          },
+          "sundayClosed": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "CalendarSettings": {
+        "properties": {
+          "saturdayClosed": {
+            "type": "boolean"
+          },
+          "sundayClosed": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "CapitalAdequacy": {
         "properties": {
           "checks": {
@@ -3632,6 +3671,52 @@
         },
         "type": "object"
       },
+      "Holiday": {
+        "properties": {
+          "addedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "addedBy": {
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "type": "string"
+          },
+          "holidayId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "removalReason": {
+            "type": "string"
+          },
+          "removedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "removedBy": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "HolidayRemoval": {
+        "properties": {
+          "reason": {
+            "maxLength": 300,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "IncomeStatement": {
         "properties": {
           "branchCode": {
@@ -4601,6 +4686,24 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "NewHoliday": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "name"
+        ],
         "type": "object"
       },
       "OpenItem": {
@@ -9047,6 +9150,127 @@
         },
         "tags": [
           "authorization-controller"
+        ]
+      }
+    },
+    "/api/v1/calendar": {
+      "get": {
+        "operationId": "Calendar_calendar",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "calendar-controller"
+        ]
+      }
+    },
+    "/api/v1/calendar/holidays": {
+      "post": {
+        "operationId": "Calendar_add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewHoliday"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Holiday"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "calendar-controller"
+        ]
+      }
+    },
+    "/api/v1/calendar/holidays/{holidayId}/remove": {
+      "post": {
+        "operationId": "Calendar_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "holidayId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HolidayRemoval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Holiday"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "calendar-controller"
+        ]
+      }
+    },
+    "/api/v1/calendar/settings": {
+      "put": {
+        "operationId": "Calendar_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "calendar-controller"
         ]
       }
     },

@@ -404,6 +404,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Calendar_calendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/holidays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Calendar_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/holidays/{holidayId}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Calendar_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["Calendar_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/channels/ussd/sessions": {
         parameters: {
             query?: never;
@@ -3634,6 +3698,20 @@ export interface components {
             income?: string;
             netResult?: string;
         };
+        Calendar: {
+            /** Format: date */
+            businessDate?: string;
+            holidays?: components["schemas"]["Holiday"][];
+            /** Format: date */
+            nextBusinessDay?: string;
+            saturdayClosed?: boolean;
+            settingsUpdatedBy?: string;
+            sundayClosed?: boolean;
+        };
+        CalendarSettings: {
+            saturdayClosed?: boolean;
+            sundayClosed?: boolean;
+        };
         CapitalAdequacy: {
             checks?: components["schemas"]["RatioCheck"][];
             coreCapital?: string;
@@ -4639,6 +4717,23 @@ export interface components {
             requestedBy?: string;
             status?: string;
         };
+        Holiday: {
+            /** Format: date-time */
+            addedAt?: string;
+            addedBy?: string;
+            /** Format: date */
+            date?: string;
+            /** Format: uuid */
+            holidayId?: string;
+            name?: string;
+            removalReason?: string;
+            /** Format: date-time */
+            removedAt?: string;
+            removedBy?: string;
+        };
+        HolidayRemoval: {
+            reason: string;
+        };
         IncomeStatement: {
             branchCode?: string;
             expenses?: components["schemas"]["FinancialStatementLine"][];
@@ -4952,6 +5047,11 @@ export interface components {
             resolutionId?: string;
             resultStatus?: string;
             status?: string;
+        };
+        NewHoliday: {
+            /** Format: date */
+            date: string;
+            name: string;
         };
         OpenItem: {
             /** Format: int32 */
@@ -6762,6 +6862,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReverseResponse"];
+                };
+            };
+        };
+    };
+    Calendar_calendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+        };
+    };
+    Calendar_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewHoliday"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Holiday"];
+                };
+            };
+        };
+    };
+    Calendar_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                holidayId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HolidayRemoval"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Holiday"];
+                };
+            };
+        };
+    };
+    Calendar_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calendar"];
                 };
             };
         };

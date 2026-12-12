@@ -257,6 +257,32 @@ describe("screens", () => {
     expect(screen.getByText("user:bm-1")).toBeTruthy();
   });
 
+  it("lets a supervisor add a public holiday and close Sundays", async () => {
+    let holidays: Record<string, unknown>[] = [];
+    let sunday = false;
+    const cal = () => ({ businessDate: "2026-11-28", saturdayClosed: false, sundayClosed: sunday,
+      nextBusinessDay: sunday ? "2026-11-30" : "2026-11-29", holidays });
+    const { api, calls } = fakeApi({
+      "GET /api/v1/calendar": cal,
+      "POST /api/v1/calendar/holidays": (body) => {
+        const h = { holidayId: "h-1", ...(body as object), addedBy: "user:sup-1", addedAt: "2026-11-28T08:00:00Z" };
+        holidays = [h];
+        return h;
+      },
+      "PUT /api/v1/calendar/settings": (body) => { sunday = (body as { sundayClosed: boolean }).sundayClosed; return cal(); },
+    });
+    renderAt("/calendar", session("sup-1", "SUPERVISOR"), api);
+    expect(await screen.findByText("No holidays entered.")).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("Date"), "2026-12-12");
+    await userEvent.type(screen.getByLabelText("Holiday"), "Jamhuri Day");
+    await userEvent.click(screen.getByRole("button", { name: "Add holiday" }));
+    expect(await screen.findByText("Jamhuri Day on Saturday 2026-12-12 added.")).toBeTruthy();
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ date: "2026-12-12", name: "Jamhuri Day" });
+    await userEvent.click(screen.getByLabelText("Closed on Sundays"));
+    expect(await screen.findByText(/next open day after it: Monday 2026-11-30/)).toBeTruthy();
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ saturdayClosed: false, sundayClosed: true });
+  });
+
   it("hides approval of a cash transaction from the teller who captured it", async () => {
     const { api } = fakeApi({
       "GET /api/v1/savings/vaults": () => [],
