@@ -1716,6 +1716,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/member-payment-limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MemberPaymentLimit_limits"];
+        put: operations["MemberPaymentLimit_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/member-pin-setups": {
         parameters: {
             query?: never;
@@ -1820,6 +1836,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["Member_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/member/payment-limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Member_paymentLimits"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5777,6 +5809,39 @@ export interface components {
             resultDesc?: string;
             status?: string;
             target?: string;
+        };
+        MemberPaymentAllowance: {
+            askedToday?: string;
+            channel?: string;
+            maxPerDay?: string;
+            maxPerPrompt?: string;
+            /** Format: int32 */
+            maxPromptsPerDay?: number;
+            /** Format: int32 */
+            promptsToday?: number;
+            remainingToday?: string;
+        };
+        MemberPaymentLimitsRequest: {
+            appMaxPerDay: string;
+            /** Format: int32 */
+            appMaxPromptsPerDay: number;
+            maxPerPrompt: string;
+            ussdMaxPerDay: string;
+            /** Format: int32 */
+            ussdMaxPromptsPerDay: number;
+        };
+        MemberPaymentLimitsView: {
+            appMaxPerDay?: string;
+            /** Format: int32 */
+            appMaxPromptsPerDay?: number;
+            defaults?: boolean;
+            maxPerPrompt?: string;
+            /** Format: date-time */
+            setAt?: string;
+            setBy?: string;
+            ussdMaxPerDay?: string;
+            /** Format: int32 */
+            ussdMaxPromptsPerDay?: number;
         };
         MemberPaymentRequest: {
             amount?: string;
@@ -10163,6 +10228,50 @@ export interface operations {
             };
         };
     };
+    MemberPaymentLimit_limits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberPaymentLimitsView"];
+                };
+            };
+        };
+    };
+    MemberPaymentLimit_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberPaymentLimitsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberPaymentLimitsView"];
+                };
+            };
+        };
+    };
     MemberPin_pending: {
         parameters: {
             query?: never;
@@ -10323,6 +10432,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemberOverview"];
+                };
+            };
+        };
+    };
+    Member_paymentLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberPaymentAllowance"];
                 };
             };
         };

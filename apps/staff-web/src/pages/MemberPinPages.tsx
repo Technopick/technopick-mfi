@@ -9,6 +9,7 @@ import { useAction, useLoad } from "../hooks";
 
 type PinStatus = Schemas["PinStatus"];
 type Setup = Schemas["SetupView"];
+type PaymentLimits = Schemas["MemberPaymentLimitsView"];
 
 const STATUS_TEXT: Record<string, string> = {
   NONE: "Not set up",
@@ -176,6 +177,60 @@ export function PinRequestsPage() {
         <p className="muted small">Approval opens a window (24 hours by default) in which the member chooses a PIN on USSD.
           Any earlier PIN stops working at once.</p>
       </Section>
+      <PaymentLimitsSection />
     </>
+  );
+}
+
+/** Daily limits on payments members start by USSD or in the app (ADR-0068); a supervisor changes them. */
+function PaymentLimitsSection() {
+  const api = useApi();
+  const { session } = useAuth();
+  const canEdit = hasAnyRole(session, "SUPERVISOR");
+  const limits = useLoad<PaymentLimits>("/api/v1/member-payment-limits");
+  const action = useAction();
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  const l = limits.data;
+  const field = (k: keyof PaymentLimits) => draft[k] ?? String(l?.[k] ?? "").replace(/\.00$/, "");
+  const fields: [keyof PaymentLimits, string][] = [
+    ["maxPerPrompt", "Most for one payment (KES)"],
+    ["ussdMaxPerDay", "USSD: most a member may pay a day (KES)"],
+    ["ussdMaxPromptsPerDay", "USSD: payments a member may start a day"],
+    ["appMaxPerDay", "App: most a member may pay a day (KES)"],
+    ["appMaxPromptsPerDay", "App: payments a member may start a day"],
+  ];
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const r = await action.run(() => api.put<PaymentLimits>("/api/v1/member-payment-limits", {
+      maxPerPrompt: field("maxPerPrompt"), ussdMaxPerDay: field("ussdMaxPerDay"), ussdMaxPromptsPerDay: Number(field("ussdMaxPromptsPerDay")),
+      appMaxPerDay: field("appMaxPerDay"), appMaxPromptsPerDay: Number(field("appMaxPromptsPerDay")) }));
+    if (r) {
+      setNotice("Member payment limits saved.");
+      setDraft({});
+      limits.reload();
+    }
+  }
+
+  return (
+    <Section title="Member payment limits">
+      <ProblemBox problem={action.error ?? limits.error} />
+      {notice && <p className="ok" role="status">{notice}</p>}
+      {limits.loading && !l ? <Loading /> : l && (
+        <form onSubmit={(e) => void save(e)}>
+          <div className="form">
+            {fields.map(([k, label]) => (
+              <label key={k}>{label}<input inputMode="numeric" value={field(k)} disabled={!canEdit}
+                onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} /></label>
+            ))}
+          </div>
+          {canEdit && <button type="submit" disabled={action.busy || Object.keys(draft).length === 0}>Save limits</button>}
+          <p className="muted small">{l.defaults ? "These are the defaults; no supervisor has set limits yet." : `Set by ${l.setBy} ${when(l.setAt)}.`}
+            {" "}Limits count per member and calendar day; a prompt the member cancels does not use up the money allowance.
+            0 payments a day switches that channel's payments off. Staff-started prompts are not limited here.</p>
+        </form>
+      )}
+    </Section>
   );
 }

@@ -2136,4 +2136,30 @@ describe("screens", () => {
     expect(await screen.findByText("Vaults must now be counted every 1 closed day(s).")).toBeTruthy();
     expect(calls.find((c) => c.path.endsWith("/vault-count-policy") && c.method === "PUT")?.body).toEqual({ everyDays: 1 });
   });
+  it("lets a supervisor set member payment limits, and shows them to a branch manager", async () => {
+    const defaults = { maxPerPrompt: "150000.00", ussdMaxPerDay: "150000.00", ussdMaxPromptsPerDay: 5, appMaxPerDay: "300000.00",
+      appMaxPromptsPerDay: 10, defaults: true };
+    const sup = fakeApi({
+      "GET /api/v1/member-pin-setups": () => [],
+      "GET /api/v1/member-payment-limits": () => defaults,
+      "PUT /api/v1/member-payment-limits": () => ({ ...defaults, ussdMaxPerDay: "50000.00", defaults: false, setBy: "user:sup-1",
+        setAt: "2026-12-12T17:00:00Z" }),
+    });
+    renderAt("/pin-requests", session("sup-1", "SUPERVISOR"), sup.api);
+    const ussd = await screen.findByLabelText("USSD: most a member may pay a day (KES)");
+    expect((ussd as HTMLInputElement).value).toBe("150000");
+    expect(screen.getByText(/These are the defaults/)).toBeTruthy();
+    await userEvent.clear(ussd);
+    await userEvent.type(ussd, "50000");
+    await userEvent.click(screen.getByRole("button", { name: "Save limits" }));
+    expect((await screen.findByRole("status")).textContent).toContain("Member payment limits saved.");
+    expect(sup.calls.find((c) => c.method === "PUT")?.body).toEqual({ maxPerPrompt: "150000", ussdMaxPerDay: "50000",
+      ussdMaxPromptsPerDay: 5, appMaxPerDay: "300000", appMaxPromptsPerDay: 10 });
+
+    cleanup();
+    const bm = fakeApi({ "GET /api/v1/member-pin-setups": () => [], "GET /api/v1/member-payment-limits": () => defaults });
+    renderAt("/pin-requests", session("bm-1", "BRANCH_MANAGER"), bm.api);
+    expect(((await screen.findByLabelText("App: payments a member may start a day")) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Save limits" })).toBeNull();
+  });
 });

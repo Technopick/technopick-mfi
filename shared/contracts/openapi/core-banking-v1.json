@@ -5096,6 +5096,105 @@
         },
         "type": "object"
       },
+      "MemberPaymentAllowance": {
+        "properties": {
+          "askedToday": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "maxPerDay": {
+            "type": "string"
+          },
+          "maxPerPrompt": {
+            "type": "string"
+          },
+          "maxPromptsPerDay": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "promptsToday": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "remainingToday": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MemberPaymentLimitsRequest": {
+        "properties": {
+          "appMaxPerDay": {
+            "minLength": 1,
+            "pattern": "^\\d{1,12}$",
+            "type": "string"
+          },
+          "appMaxPromptsPerDay": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxPerPrompt": {
+            "minLength": 1,
+            "pattern": "^\\d{1,12}$",
+            "type": "string"
+          },
+          "ussdMaxPerDay": {
+            "minLength": 1,
+            "pattern": "^\\d{1,12}$",
+            "type": "string"
+          },
+          "ussdMaxPromptsPerDay": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "appMaxPerDay",
+          "appMaxPromptsPerDay",
+          "maxPerPrompt",
+          "ussdMaxPerDay",
+          "ussdMaxPromptsPerDay"
+        ],
+        "type": "object"
+      },
+      "MemberPaymentLimitsView": {
+        "properties": {
+          "appMaxPerDay": {
+            "type": "string"
+          },
+          "appMaxPromptsPerDay": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "defaults": {
+            "type": "boolean"
+          },
+          "maxPerPrompt": {
+            "type": "string"
+          },
+          "setAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "setBy": {
+            "type": "string"
+          },
+          "ussdMaxPerDay": {
+            "type": "string"
+          },
+          "ussdMaxPromptsPerDay": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "MemberPaymentRequest": {
         "properties": {
           "amount": {
@@ -13741,6 +13840,54 @@
         ]
       }
     },
+    "/api/v1/member-payment-limits": {
+      "get": {
+        "operationId": "MemberPaymentLimit_limits",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPaymentLimitsView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "member-payment-limit-controller"
+        ]
+      },
+      "put": {
+        "operationId": "MemberPaymentLimit_save",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberPaymentLimitsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPaymentLimitsView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "member-payment-limit-controller"
+        ]
+      }
+    },
     "/api/v1/member-pin-setups": {
       "get": {
         "operationId": "MemberPin_pending",
@@ -13981,6 +14128,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MemberOverview"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "member-controller"
+        ]
+      }
+    },
+    "/api/v1/member/payment-limits": {
+      "get": {
+        "operationId": "Member_paymentLimits",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPaymentAllowance"
                 }
               }
             },
