@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Currency;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.UnaryOperator;
 import ke.co.technopick.mfi.canonical.Money;
 import ke.co.technopick.mfi.core.accounting.domain.JournalEntry;
 import ke.co.technopick.mfi.core.collections.domain.ArrearsCalculator;
@@ -93,7 +94,18 @@ public final class EndOfDayPlanner {
 
     public static Plan plan(LoanPostingRules.LoanContext ctx, LocalDate businessDate, List<InstallmentState> installments,
                             PenaltyRule penaltyRule, Money arrearsTolerance, String correlationId) {
+        return plan(ctx, businessDate, installments, penaltyRule, arrearsTolerance, correlationId, UnaryOperator.identity());
+    }
+
+    /**
+     * As above, with the institution's calendar (ADR-0058): {@code payBy} gives the next business day on or after a due
+     * date. An installment due on a closed day may be paid on that day without penalty or arrears; interest accrues to
+     * the contractual due date as before.
+     */
+    public static Plan plan(LoanPostingRules.LoanContext ctx, LocalDate businessDate, List<InstallmentState> installments,
+                            PenaltyRule penaltyRule, Money arrearsTolerance, String correlationId, UnaryOperator<LocalDate> payBy) {
         Objects.requireNonNull(ctx, "ctx");
+        Objects.requireNonNull(payBy, "payBy");
         Objects.requireNonNull(businessDate, "businessDate");
         Objects.requireNonNull(installments, "installments");
         Objects.requireNonNull(penaltyRule, "penaltyRule");
@@ -121,7 +133,7 @@ public final class EndOfDayPlanner {
             }
             Money unpaid = s.outstanding().outstanding(DueComponent.PRINCIPAL, ccy)
                     .plus(s.outstanding().outstanding(DueComponent.INTEREST, ccy));
-            Money penalty = penaltyRule.chargeFor(due, businessDate, unpaid, s.penaltySoFar());
+            Money penalty = penaltyRule.chargeFor(payBy.apply(due), businessDate, unpaid, s.penaltySoFar());
             if (penalty.isPositive()) {
                 penalties.add(new InstallmentAmount(s.number(), penalty));
                 penaltyEntries.add(LoanPostingRules.penaltyCharged(ctx, penalty, businessDate,
@@ -130,7 +142,9 @@ public final class EndOfDayPlanner {
         }
         JournalEntry accrualEntry = LoanPostingRules.interestAccrual(ctx, accrualTotal, businessDate, correlationId);
         ArrearsCalculator.Position arrears = ArrearsCalculator.position(
-                installments.stream().map(InstallmentState::outstanding).toList(), businessDate, arrearsTolerance);
+                installments.stream().map(InstallmentState::outstanding)
+                    .map(o -> new InstallmentDue(o.installmentNumber(), payBy.apply(o.dueDate()), o.outstanding())).toList(),
+                businessDate, arrearsTolerance);
         return new Plan(businessDate, accrualEntry, accruals, penaltyEntries, penalties, arrears);
     }
 }

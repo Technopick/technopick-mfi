@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Currency;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -43,7 +44,8 @@ public class LoanEndOfDayStep {
                              boolean closed) { }
 
     private record Installment(int no, LocalDate due, BigDecimal principal, BigDecimal interest, BigDecimal paidPrincipal,
-                               BigDecimal paidInterest, BigDecimal paidPenalty, BigDecimal penalties, BigDecimal accrued) { }
+                               BigDecimal paidInterest, BigDecimal paidPenalty, BigDecimal penalties, BigDecimal accrued,
+                               LocalDate payBy) { }
 
     private final JdbcClient jdbc;
     private final JournalPosting journal;
@@ -125,7 +127,8 @@ public class LoanEndOfDayStep {
                       FROM lending.repayment_allocation a
                       JOIN lending.repayment r ON r.tenant_id = a.tenant_id AND r.repayment_id = a.repayment_id
                      WHERE r.loan_id = :loan GROUP BY a.installment_no)
-                SELECT s.installment_no, s.due_date, s.principal, s.interest,
+                SELECT s.installment_no, s.due_date, tenancy.next_business_day(tenancy.current_tenant(), s.due_date) AS pay_by,
+                       s.principal, s.interest,
                        COALESCE(p.principal, 0) AS paid_principal, COALESCE(p.interest, 0) AS paid_interest,
                        COALESCE(p.penalty, 0) AS paid_penalty,
                        COALESCE((SELECT sum(amount) FROM lending.penalty_charge c
@@ -139,8 +142,10 @@ public class LoanEndOfDayStep {
             .query((rs, i) -> new Installment(rs.getInt("installment_no"), rs.getObject("due_date", LocalDate.class),
                     rs.getBigDecimal("principal"), rs.getBigDecimal("interest"), rs.getBigDecimal("paid_principal"),
                     rs.getBigDecimal("paid_interest"), rs.getBigDecimal("paid_penalty"), rs.getBigDecimal("penalties"),
-                    rs.getBigDecimal("accrued")))
+                    rs.getBigDecimal("accrued"), rs.getObject("pay_by", LocalDate.class)))
             .list();
+        Map<LocalDate, LocalDate> payBy = new HashMap<>();
+        rows.forEach(r -> payBy.put(r.due(), r.payBy()));
 
         List<InstallmentState> states = new ArrayList<>();
         LocalDate periodStart = loan.disbursedOn();
@@ -157,7 +162,8 @@ public class LoanEndOfDayStep {
             principalRepaid = principalRepaid.add(r.paidPrincipal());
         }
         LoanPostingRules.LoanContext ctx = new LoanPostingRules.LoanContext(tenantId, loanId, loan.branch(), loan.product());
-        Plan plan = EndOfDayPlanner.plan(ctx, date, states, loan.penalty(), money(loan.tolerance(), ccy), "eod:" + date);
+        Plan plan = EndOfDayPlanner.plan(ctx, date, states, loan.penalty(), money(loan.tolerance(), ccy), "eod:" + date,
+                d -> payBy.getOrDefault(d, d));
 
         UUID accrualEntryId = null;
         if (plan.accrualEntry() != null) {

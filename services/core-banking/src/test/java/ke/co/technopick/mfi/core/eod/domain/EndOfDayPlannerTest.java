@@ -88,6 +88,35 @@ class EndOfDayPlannerTest {
         assertEquals(kes("18911.92"), last.arrears().arrearsAmount());
     }
 
+    /**
+     * Installment 1 falls due on Friday 18 Dec, a holiday in this example, with Saturday and Sunday closed: it may be
+     * paid on Monday 21 Dec. Arrears start on the 22nd and the 3 grace days run from the 21st (ADR-0058); interest
+     * still accrues to the contractual due date.
+     */
+    @Test
+    void anInstallmentDueOnAClosedDayMayBePaidOnTheNextOpenDay() {
+        LocalDate monday = LocalDate.of(2026, 12, 21);
+        java.util.function.UnaryOperator<LocalDate> payBy = d -> d.equals(DUE1) ? monday : d;
+        Map<Integer, Money> accrued = new HashMap<>();
+        Map<Integer, Money> penalties = new HashMap<>();
+        List<LocalDate> penaltyDates = new ArrayList<>();
+        Map<LocalDate, Long> dpd = new HashMap<>();
+        for (LocalDate d = DISBURSED.plusDays(1); !d.isAfter(LocalDate.of(2026, 12, 28)); d = d.plusDays(1)) {
+            Plan p = EndOfDayPlanner.plan(LoanFixtures.context(), d, state(accrued, penalties), FLAT_200, kes("0"), "eod", payBy);
+            p.accruals().forEach(a -> accrued.merge(a.installmentNumber(), a.amount(), Money::plus));
+            p.penalties().forEach(pen -> penalties.merge(pen.installmentNumber(), pen.amount(), Money::plus));
+            if (!p.penalties().isEmpty()) {
+                penaltyDates.add(d);
+            }
+            dpd.put(d, p.arrears().daysPastDue());
+        }
+        assertEquals(kes("2000.00"), accrued.get(1), "interest accrues to the contractual due date");
+        assertEquals(0L, dpd.get(DUE1));
+        assertEquals(0L, dpd.get(monday));
+        assertEquals(1L, dpd.get(monday.plusDays(1)));
+        assertEquals(List.of(LocalDate.of(2026, 12, 25)), penaltyDates, "grace counted from Monday, not Friday");
+    }
+
     @Test
     void replanningTheSameDateAfterPostingIsANoOp() {
         LocalDate d = DISBURSED.plusDays(10);

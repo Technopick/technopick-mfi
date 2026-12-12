@@ -91,9 +91,10 @@ public class NotificationService {
                 return;
             }
             OffsetDateTime morning = closed.plusDays(1).atTime(LocalTime.of(s.reminderHour(), 0)).atZone(s.zone()).toOffsetDateTime();
-            record Due(UUID customerId, String loan, LocalDate due, BigDecimal remaining) { }
+            // an instalment due on a closed day is "missed" only after the next business day (ADR-0058)
+            record Due(UUID customerId, String loan, LocalDate due, LocalDate payBy, BigDecimal remaining) { }
             List<Due> due = jdbc.sql("""
-                    SELECT l.customer_id, l.loan_number, s.due_date,
+                    SELECT l.customer_id, l.loan_number, s.due_date, tenancy.next_business_day(s.tenant_id, s.due_date) AS pay_by,
                            (s.principal + s.interest) - COALESCE((
                                SELECT sum(a.amount) FROM lending.repayment_allocation a
                                  JOIN lending.repayment r ON r.tenant_id = a.tenant_id AND r.repayment_id = a.repayment_id
@@ -101,18 +102,19 @@ public class NotificationService {
                                   AND a.component IN ('PRINCIPAL', 'INTEREST')), 0) AS remaining
                       FROM lending.schedule_installment s
                       JOIN lending.loan l ON l.tenant_id = s.tenant_id AND l.loan_id = s.loan_id
-                     WHERE s.due_date IN (:d, :d3) AND l.status = 'ACTIVE' AND l.customer_id IS NOT NULL
+                     WHERE (s.due_date = :d3 OR (s.due_date <= :d AND tenancy.next_business_day(s.tenant_id, s.due_date) = :d))
+                       AND l.status = 'ACTIVE' AND l.customer_id IS NOT NULL
                        AND s.schedule_version = (SELECT max(x.schedule_version) FROM lending.schedule_installment x
                                                   WHERE x.tenant_id = s.tenant_id AND x.loan_id = s.loan_id)
                     """).param("d", closed).param("d3", closed.plusDays(3))
                 .query((rs, i) -> new Due(rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, LocalDate.class),
-                        rs.getBigDecimal(4)))
+                        rs.getObject(4, LocalDate.class), rs.getBigDecimal(5)))
                 .list();
             for (Due d : due) {
                 if (d.remaining().setScale(2, RoundingMode.HALF_UP).signum() <= 0) {
                     continue;
                 }
-                boolean missed = d.due().equals(closed);
+                boolean missed = !d.due().isAfter(closed) && d.payBy().equals(closed);
                 Map<String, String> p = Map.of("loan", d.loan(), "amount", money(d.remaining()), "date", d.due().format(DATE),
                         "paybill", paybill);
                 if (queue(d.customerId(), missed ? "LOAN_MISSED" : "LOAN_DUE_SOON", p,
