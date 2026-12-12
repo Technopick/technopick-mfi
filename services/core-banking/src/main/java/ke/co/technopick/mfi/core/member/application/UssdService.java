@@ -389,6 +389,11 @@ public class UssdService {
             record(r, c, "PAYMENT_PROMPT", target + " " + p.amount() + (p.replayed() ? " (repeat)" : ""));
             return reply("END " + fit("Enter your M-Pesa PIN on the prompt sent to your phone to pay KES " + money(amount) + " to "
                     + target + ". Your " + what + " is credited when M-Pesa confirms."));
+        } catch (MemberPaymentLimitException e) {
+            record(r, c, "PAYMENT_REFUSED", "daily limit");
+            return reply("END " + fit("0.00".equals(e.remaining())
+                    ? "You have reached today's limit for USSD payments. Please try again tomorrow or pay at the branch."
+                    : "That is more than you can pay by USSD today. You can pay up to KES " + money(e.remaining()) + " more today."));
         } catch (TooManyRequestsException e) {
             record(r, c, "PAYMENT_REFUSED", "too many prompts");
             return reply("END You have asked for several payments in a short time. Please try again in a few minutes.");

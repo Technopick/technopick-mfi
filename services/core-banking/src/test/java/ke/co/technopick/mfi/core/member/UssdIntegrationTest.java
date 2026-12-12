@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -211,6 +212,29 @@ class UssdIntegrationTest {
         assertEquals(0, new java.math.BigDecimal("500.00").compareTo((java.math.BigDecimal) prompt.get("amount")));
         assertEquals(Boolean.TRUE, prompt.get("linked"));
         starts("END Payment cancelled", ussd("s6", phone, "4826*5*100*2"));
+
+        // Daily limits (ADR-0068): set by a supervisor; USSD refuses in plain words what would go over them.
+        String limits = "{\"maxPerPrompt\":\"1000\",\"ussdMaxPerDay\":\"1500\",\"ussdMaxPromptsPerDay\":5,"
+                + "\"appMaxPerDay\":\"300000\",\"appMaxPromptsPerDay\":10}";
+        mvc.perform(get("/api/v1/member-payment-limits").with(staff("teller-1", "TELLER"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.defaults").value(true)).andExpect(jsonPath("$.ussdMaxPerDay").value("150000.00"));
+        mvc.perform(put("/api/v1/member-payment-limits").with(staff("mgr-1", "BRANCH_MANAGER")).contentType(MediaType.APPLICATION_JSON)
+                .content(limits)).andExpect(status().isForbidden());
+        mvc.perform(put("/api/v1/member-payment-limits").with(staff("sup-1", "SUPERVISOR")).contentType(MediaType.APPLICATION_JSON)
+                .content(limits.replace("\"maxPerPrompt\":\"1000\"", "\"maxPerPrompt\":\"0\""))).andExpect(status().isBadRequest());
+        mvc.perform(put("/api/v1/member-payment-limits").with(staff("sup-1", "SUPERVISOR")).contentType(MediaType.APPLICATION_JSON)
+                .content(limits)).andExpect(status().isOk()).andExpect(jsonPath("$.defaults").value(false))
+            .andExpect(jsonPath("$.setBy").value("user:sup-1"));
+        starts("END That is more than you can pay by USSD today. You can pay up to KES 1,000.00 more today.",
+                ussd("s6a", phone, "4826*4*1200*1"));
+        starts("END Enter your M-Pesa PIN on the prompt", ussd("s6b", phone, "4826*4*1000*1"));
+        starts("END You have reached today's limit for USSD payments.", ussd("s6c", phone, "4826*4*1*1"));
+        assertEquals(2, owner().queryForObject("""
+                SELECT count(*) FROM payments.stk_request WHERE tenant_id = ?::uuid AND requested_by = ?
+                """, Integer.class, T, "ussd:" + cn));
+        assertEquals(2, owner().queryForObject("""
+                SELECT count(*) FROM member.ussd_event WHERE tenant_id = ?::uuid AND event = 'PAYMENT_REFUSED' AND detail = 'daily limit'
+                """, Integer.class, T));
 
         // A session keeps its phone.
         starts("END Session error", ussd("s5", "+254700000002", "4826*1"));

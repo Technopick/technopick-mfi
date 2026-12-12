@@ -3,6 +3,7 @@ package ke.co.technopick.mfi.core.member.api;
 import java.time.LocalDate;
 import java.util.UUID;
 import ke.co.technopick.mfi.core.identity.api.CurrentCaller;
+import ke.co.technopick.mfi.core.member.application.MemberPaymentLimitService.MemberPaymentAllowance;
 import ke.co.technopick.mfi.core.member.application.MemberRateLimiter;
 import ke.co.technopick.mfi.core.member.application.MemberService;
 import ke.co.technopick.mfi.core.member.application.MemberService.MemberLoanDetail;
@@ -80,6 +81,13 @@ public class MemberController {
     public MemberPayment pay(@RequestBody MemberPaymentRequest request) {
         String me = me();
         return service.pay(caller.tenantId(), me, request, caller.actor());
+    }
+
+    /** What the member may still pay in the app today (ADR-0068). */
+    @GetMapping("/payment-limits")
+    public MemberPaymentAllowance paymentLimits() {
+        String me = me();
+        return service.allowance(caller.tenantId(), me, caller.actor());
     }
 
     @GetMapping("/payments/{requestId}")

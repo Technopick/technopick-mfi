@@ -55,13 +55,16 @@ public class MemberService {
     private final LoanSettlementService settlements;
     private final MpesaStkService stk;
     private final StatementPdfService pdfs;
+    private final MemberPaymentLimitService limits;
     private final int promptsPerWindow;
     private final int windowMinutes;
 
     public MemberService(JdbcClient jdbc, TenantSession session, SavingsAccountService savings, LoanOriginationService loans,
                          LoanSettlementService settlements, MpesaStkService stk, StatementPdfService pdfs,
                          @Value("${mfi.member.payment-prompts-per-window:3}") int promptsPerWindow,
-                         @Value("${mfi.member.payment-prompt-window-minutes:10}") int windowMinutes) {
+                         @Value("${mfi.member.payment-prompt-window-minutes:10}") int windowMinutes,
+                         MemberPaymentLimitService limits) {
+        this.limits = limits;
         this.jdbc = jdbc;
         this.session = session;
         this.savings = savings;
@@ -184,11 +187,20 @@ public class MemberService {
                 throw new TooManyRequestsException("at most " + promptsPerWindow + " payment prompts in " + windowMinutes
                         + " minutes; please wait", 60L * windowMinutes);
             }
+            // Daily limits per channel (ADR-0068); the database checks them again, one member at a time.
+            limits.check(me.customerId(), MemberPaymentLimitService.channelOf(actor), new BigDecimal(r.amount()));
         }
         String currency = jdbc.sql("SELECT base_currency FROM tenancy.tenant").query(String.class).single();
         Money amount = Money.of(new BigDecimal(r.amount()).setScale(2), Currency.getInstance(currency));
         MpesaStkService.Created created = stk.request(tenantId, key, null, me.msisdn(), amount, target, actor, me.customerId());
         return payment(tenantId, me, created.requestId(), created.replayed());
+    }
+
+    /** What the member may still pay on this channel today (ADR-0068). */
+    @Transactional(readOnly = true)
+    public MemberPaymentLimitService.MemberPaymentAllowance allowance(UUID tenantId, String customerNumber, String actor) {
+        Member me = member(tenantId, customerNumber);
+        return limits.allowance(me.customerId(), MemberPaymentLimitService.channelOf(actor));
     }
 
     @Transactional(readOnly = true)

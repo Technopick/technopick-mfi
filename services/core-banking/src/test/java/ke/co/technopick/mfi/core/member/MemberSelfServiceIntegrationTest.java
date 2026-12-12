@@ -216,6 +216,12 @@ class MemberSelfServiceIntegrationTest {
         // A replay of an earlier prompt is still answered.
         mvc.perform(post(M + "/payments").with(token(one, "MEMBER")).contentType(MediaType.APPLICATION_JSON)
                 .content(pay("pay-1", one.loan(), "500"))).andExpect(status().isOk()).andExpect(jsonPath("$.replayed").value(true));
+        // The member sees what they may still pay in the app today (ADR-0068 defaults: 300,000 and 10 prompts a day).
+        mvc.perform(get(M + "/payment-limits").with(token(one, "MEMBER"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.channel").value("APP")).andExpect(jsonPath("$.promptsToday").value(3))
+            .andExpect(jsonPath("$.maxPromptsPerDay").value(10)).andExpect(jsonPath("$.askedToday").value("700.00"))
+            .andExpect(jsonPath("$.remainingToday").value("150000.00"));
+        mvc.perform(get("/api/v1/member-payment-limits").with(token(one, "MEMBER"))).andExpect(status().isForbidden());
 
         // Every member request is in the audit trail, under the member's own actor.
         Integer audited = owner().queryForObject("""
