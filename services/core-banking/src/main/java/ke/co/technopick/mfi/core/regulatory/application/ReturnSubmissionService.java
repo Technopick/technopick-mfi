@@ -29,22 +29,32 @@ import tools.jackson.databind.json.JsonMapper;
 public class ReturnSubmissionService {
 
     public enum ReturnForm {
-        FORM1_CAPITAL("Form 1", "Capital adequacy return", "Reg 11", false),
-        FORM2_LIQUIDITY("Form 2", "Liquidity statement return", "Reg 14(2)", false),
-        FORM3_DEPOSITS("Form 3", "Statement of deposit return", "Reg 24", false),
-        FORM4_CLASSIFICATION("Form 4", "Risk classification of assets and provisioning return", "Reg 46", true),
-        FORM5_INVESTMENTS("Form 5", "Investment return", "Reg 51", true);
+        FORM1_CAPITAL("Form 1", "Capital adequacy return", "Reg 11", false, false),
+        FORM2_LIQUIDITY("Form 2", "Liquidity statement return", "Reg 14(2)", false, false),
+        FORM3_DEPOSITS("Form 3", "Statement of deposit return", "Reg 24", false, false),
+        FORM4_CLASSIFICATION("Form 4", "Risk classification of assets and provisioning return", "Reg 46", true, false),
+        FORM5_INVESTMENTS("Form 5", "Investment return", "Reg 51", true, false),
+        FORM6_FINANCIAL_POSITION("Form 6", "Statement of financial position", "Reg 52(3)", false, true),
+        FORM7_COMPREHENSIVE_INCOME("Form 7", "Statement of comprehensive income", "Reg 52(3)", false, false),
+        FORM8_OTHER_DISCLOSURES("Form 8", "Other disclosures", "Reg 52(3)", false, true);
 
         private final String form;
         private final String title;
         private final String regulation;
         private final boolean quarterly;
+        private final boolean annual;
 
-        ReturnForm(String form, String title, String regulation, boolean quarterly) {
+        ReturnForm(String form, String title, String regulation, boolean quarterly, boolean annual) {
             this.form = form;
             this.title = title;
             this.regulation = regulation;
             this.quarterly = quarterly;
+            this.annual = annual;
+        }
+
+        /** Monthly and quarterly returns are due on the 15th of the next month; annual ones three months after the year. */
+        LocalDate due(LocalDate periodEnd) {
+            return annual ? YearMonth.from(periodEnd).plusMonths(3).atEndOfMonth() : periodEnd.plusDays(15);
         }
     }
 
@@ -62,14 +72,17 @@ public class ReturnSubmissionService {
     private final TenantSession session;
     private final PrudentialReturnService prudential;
     private final DepositReturnService deposits;
+    private final StatementFormService statements;
     /** Its own mapper, so what is stored and hashed never depends on the application's JSON settings. */
     private final JsonMapper json = JsonMapper.builder().build();
 
-    public ReturnSubmissionService(JdbcClient jdbc, TenantSession session, PrudentialReturnService prudential, DepositReturnService deposits) {
+    public ReturnSubmissionService(JdbcClient jdbc, TenantSession session, PrudentialReturnService prudential, DepositReturnService deposits,
+                                   StatementFormService statements) {
         this.jdbc = jdbc;
         this.session = session;
         this.prudential = prudential;
         this.deposits = deposits;
+        this.statements = statements;
     }
 
     @Transactional
@@ -86,7 +99,7 @@ public class ReturnSubmissionService {
         jdbc.sql("""
                 INSERT INTO ledger.return_submission (tenant_id, submission_id, return_code, period_end, due_date, content, sha256, prepared_by)
                 VALUES (tenancy.current_tenant(), :id, :c, :d, :due, :content, :sha, :actor)
-                """).param("id", id).param("c", f.name()).param("d", periodEnd).param("due", periodEnd.plusDays(15))
+                """).param("id", id).param("c", f.name()).param("d", periodEnd).param("due", f.due(periodEnd))
             .param("content", content).param("sha", sha256(content)).param("actor", actor).update();
         return view(id);
     }
@@ -191,10 +204,19 @@ public class ReturnSubmissionService {
         record Institution(String name, String code, String currency) { }
         Institution inst = jdbc.sql("SELECT legal_name, code, base_currency FROM tenancy.tenant")
             .query((rs, i) -> new Institution(rs.getString(1), rs.getString(2), rs.getString(3))).single();
-        LocalDate start = f.quarterly ? YearMonth.from(d).minusMonths(2).atDay(1) : d.withDayOfMonth(1);
+        LocalDate start = f.annual || f == ReturnForm.FORM7_COMPREHENSIVE_INCOME ? d.withDayOfYear(1)
+            : f.quarterly ? YearMonth.from(d).minusMonths(2).atDay(1) : d.withDayOfMonth(1);
         Object figures;
         List<String> notes;
-        if (f == ReturnForm.FORM3_DEPOSITS) {
+        if (f == ReturnForm.FORM6_FINANCIAL_POSITION || f == ReturnForm.FORM7_COMPREHENSIVE_INCOME || f == ReturnForm.FORM8_OTHER_DISCLOSURES) {
+            StatementFormService.StatementForm form = switch (f) {
+                case FORM6_FINANCIAL_POSITION -> statements.financialPosition(d);
+                case FORM7_COMPREHENSIVE_INCOME -> statements.comprehensiveIncome(d);
+                default -> statements.otherDisclosures(tenantId, d);
+            };
+            figures = form;
+            notes = form.notes();
+        } else if (f == ReturnForm.FORM3_DEPOSITS) {
             DepositReturnService.DepositReturn r = deposits.compute(d);
             figures = r;
             notes = r.notes();
@@ -216,6 +238,9 @@ public class ReturnSubmissionService {
         if (d == null || !d.equals(YearMonth.from(d).atEndOfMonth())) {
             throw new IllegalArgumentException("periodEnd must be the last day of a month");
         }
+        if (f.annual && d.getMonthValue() != 12) {
+            throw new IllegalArgumentException(f.form + " is annual: periodEnd is the financial year end, 31 December");
+        }
         if (f.quarterly && d.getMonthValue() % 3 != 0) {
             throw new IllegalArgumentException(f.form + " is quarterly: periodEnd must be 31 March, 30 June, 30 September or 31 December");
         }
@@ -227,7 +252,7 @@ public class ReturnSubmissionService {
             return ReturnForm.valueOf(code == null ? "" : code.strip());
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("returnCode is one of FORM1_CAPITAL, FORM2_LIQUIDITY, FORM3_DEPOSITS, "
-                + "FORM4_CLASSIFICATION, FORM5_INVESTMENTS");
+                + "FORM4_CLASSIFICATION, FORM5_INVESTMENTS, FORM6_FINANCIAL_POSITION, FORM7_COMPREHENSIVE_INCOME, FORM8_OTHER_DISCLOSURES");
         }
     }
 

@@ -117,3 +117,46 @@ BEGIN
   END IF;
 END $$;
 \echo PASS RT1 RT2 returns keep their exact content, are signed by two other people, then submitted; withdrawn only before
+
+-- RT3: Forms 6 and 8 are annual (31 December, due three months later); Form 7 monthly (due on the 15th);
+--      statement mapping takes only the account classes a line accepts.
+DO $$
+DECLARE t uuid := '00000000-0000-0000-0000-0000000000a1'; c text := '{"form":"FORM6_FINANCIAL_POSITION"}';
+BEGIN
+  PERFORM set_config('app.tenant_id', t::text, false);
+  BEGIN
+    INSERT INTO ledger.return_submission (tenant_id, submission_id, return_code, period_end, due_date, content, sha256, prepared_by)
+    VALUES (t, gen_random_uuid(), 'FORM6_FINANCIAL_POSITION', '2026-09-30', '2026-12-31', c, encode(sha256(convert_to(c, 'UTF8')), 'hex'), 'user:fin1');
+    RAISE EXCEPTION 'TEST FAILED RT3a: annual form at 30 September';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO ledger.return_submission (tenant_id, submission_id, return_code, period_end, due_date, content, sha256, prepared_by)
+    VALUES (t, gen_random_uuid(), 'FORM6_FINANCIAL_POSITION', '2025-12-31', '2026-01-15', c, encode(sha256(convert_to(c, 'UTF8')), 'hex'), 'user:fin1');
+    RAISE EXCEPTION 'TEST FAILED RT3b: annual form due on the 15th';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  INSERT INTO ledger.return_submission (tenant_id, submission_id, return_code, period_end, due_date, content, sha256, prepared_by)
+  VALUES (t, gen_random_uuid(), 'FORM6_FINANCIAL_POSITION', '2025-12-31', '2026-03-31', c, encode(sha256(convert_to(c, 'UTF8')), 'hex'), 'user:fin1');
+  INSERT INTO ledger.return_submission (tenant_id, submission_id, return_code, period_end, due_date, content, sha256, prepared_by)
+  VALUES (t, gen_random_uuid(), 'FORM7_COMPREHENSIVE_INCOME', '2026-08-31', '2026-09-15', c, encode(sha256(convert_to(c, 'UTF8')), 'hex'), 'user:fin1');
+  BEGIN
+    INSERT INTO ledger.return_submission (tenant_id, submission_id, return_code, period_end, due_date, content, sha256, prepared_by)
+    VALUES (t, gen_random_uuid(), 'FORM5_INVESTMENTS', '2026-06-30', '2026-07-31', c, encode(sha256(convert_to(c, 'UTF8')), 'hex'), 'user:fin1');
+    RAISE EXCEPTION 'TEST FAILED RT3c: quarterly form due on the wrong day';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO ledger.statement_mapping (tenant_id, account_code, line_ref, mapped_by) VALUES (t, '4900-TEST-RECOVERIES', 'F6-1.1', 'user:fin1');
+    RAISE EXCEPTION 'TEST FAILED RT3d: income account on a balance-sheet line';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM NOT LIKE 'STATEMENT_MAPPING_CLASS%' THEN RAISE; END IF;
+  END;
+  INSERT INTO ledger.statement_mapping (tenant_id, account_code, line_ref, mapped_by) VALUES (t, '4900-TEST-RECOVERIES', 'F7-6.2', 'user:fin1');
+  INSERT INTO ledger.statement_mapping (tenant_id, account_code, line_ref, mapped_by) VALUES (t, '1001-TEST-CASH', 'F6-1.1', 'user:fin1');
+  BEGIN
+    UPDATE ledger.statement_mapping SET line_ref = 'F7-2.1' WHERE tenant_id = t AND account_code = '1001-TEST-CASH';
+    RAISE EXCEPTION 'TEST FAILED RT3e: asset moved to an income line';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM NOT LIKE 'STATEMENT_MAPPING_CLASS%' THEN RAISE; END IF;
+  END;
+END $$;
+\echo PASS RT3 annual and monthly statement forms with their due dates; statement mapping by account class

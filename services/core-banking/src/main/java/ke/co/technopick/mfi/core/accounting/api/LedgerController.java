@@ -49,8 +49,9 @@ public class LedgerController {
     @GetMapping("/trial-balance")
     public TrialBalance trialBalance(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOf,
-            @RequestParam(required = false) String branchCode) {
-        return service.trialBalance(caller.tenantId(), asOf, branchCode);
+            @RequestParam(required = false) String branchCode,
+            @RequestParam(defaultValue = "false") boolean preClosing) {
+        return service.trialBalance(caller.tenantId(), asOf, branchCode, preClosing);
     }
 
     @GetMapping("/gl-accounts/{accountCode}/activity")

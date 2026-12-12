@@ -221,6 +221,86 @@ class YearEndCloseIntegrationTest {
             .andExpect(jsonPath("$.reconciliationDifferences").value(0));
 
         appropriate(net);
+        statementForms(net);
+    }
+
+    /** Increment 64 (ADR-0064): Forms 6, 7 and 8 with comparatives, and the pre-closing trial balance. */
+    void statementForms(String net) throws Exception {
+        String R = "/api/v1/regulatory";
+        // Map every account by its class, then the ones the forms show apart.
+        String map = mvc.perform(get(R + "/statement-mapping").with(FIN1)).andExpect(status().isOk()).andReturn().getResponse()
+            .getContentAsString();
+        List<Map<String, Object>> unmapped = JsonPath.read(map, "$.unmapped");
+        StringBuilder changes = new StringBuilder();
+        for (Map<String, Object> a : unmapped) {
+            String code = (String) a.get("accountCode");
+            String line = switch ((String) a.get("accountClass")) {
+                case "ASSET" -> "F6-6.5";
+                case "LIABILITY" -> code.equals("2110-SAVINGS-CONTROL") ? "F6-7" : "F6-10.5";
+                case "EQUITY" -> code.equals(RE) ? "F6-13.1" : code.equals(SR) ? "F6-14.1" : "F6-14.2";
+                case "INCOME" -> "F7-3.4";
+                default -> "F7-4.7";
+            };
+            changes.append(changes.isEmpty() ? "" : ",").append("{\"accountCode\":\"").append(code).append("\",\"lineRef\":\"").append(line)
+                .append("\"}");
+        }
+        mvc.perform(put(R + "/statement-mapping").with(SUP).contentType(MediaType.APPLICATION_JSON).content("{\"changes\":[" + changes + "]}"))
+            .andExpect(status().isForbidden());
+        mvc.perform(put(R + "/statement-mapping").with(FIN1).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"changes\":[{\"accountCode\":\"" + RE + "\",\"lineRef\":\"F7-2.1\"}]}")).andExpect(status().isBadRequest());
+        mvc.perform(put(R + "/statement-mapping").with(FIN1).contentType(MediaType.APPLICATION_JSON).content("{\"changes\":[" + changes + "]}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.unmapped").isEmpty());
+
+        // Form 6 at 31 Dec 2026, pre-closing: the year's surplus apart from prior years' retained earnings; balanced; 2025 empty.
+        String f6 = mvc.perform(get(R + "/forms/financial-position?asOf=2026-12-31").with(SUP)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        assertEquals(Boolean.TRUE, JsonPath.read(f6, "$.balanced"));
+        assertEquals("2025-12-31", JsonPath.read(f6, "$.priorAsOf"));
+        assertEquals(List.of(net), JsonPath.read(f6, "$.rows[?(@.ref == '13.2')].current"));
+        assertEquals(List.of("0.00"), JsonPath.read(f6, "$.rows[?(@.ref == '13.1')].current"));
+        assertEquals(List.of("0.00"), JsonPath.read(f6, "$.rows[?(@.label == 'Total assets')].prior"));
+        assertEquals(JsonPath.<List<String>>read(f6, "$.rows[?(@.label == 'Total assets')].current"),
+                JsonPath.read(f6, "$.rows[?(@.label == 'Total liabilities and equity')].current"));
+        // After the appropriation (2 Jan 2027) the reserve holds the statutory share and 13.1 the rest of 2026's surplus.
+        String f6b = mvc.perform(get(R + "/forms/financial-position?asOf=2027-01-01").with(FIN1)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        assertEquals(Boolean.TRUE, JsonPath.read(f6b, "$.balanced"));
+
+        // Form 7: line 14 equals the ledger's net income for the year; the prior year is empty.
+        String f7 = mvc.perform(get(R + "/forms/comprehensive-income?asOf=2026-12-31").with(FIN1)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        assertEquals(List.of(net), JsonPath.read(f7, "$.rows[?(@.ref == '14')].current"));
+        assertEquals(List.of("0.00"), JsonPath.read(f7, "$.rows[?(@.ref == '14')].prior"));
+        assertEquals(Boolean.TRUE, JsonPath.read(f7, "$.balanced"));
+        assertEquals("2026-01-01", JsonPath.read(f7, "$.from"));
+
+        // Form 8: capital and liquidity for both years; insider loans not recorded and said so.
+        String f8 = mvc.perform(get(R + "/forms/other-disclosures?asOf=2026-12-31").with(FIN1)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        assertEquals(1, JsonPath.<List<?>>read(f8, "$.rows[?(@.ref == '4.1')]").size());
+        assertTrue(JsonPath.<List<String>>read(f8, "$.notes").get(0).contains("Insider loans"));
+
+        // The pre-closing trial balance shows the year's income and expenses; the ordinary one at 31 Dec does not.
+        String closed = mvc.perform(get("/api/v1/ledger/trial-balance?asOf=2026-12-31").with(FIN1)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        String pre = mvc.perform(get("/api/v1/ledger/trial-balance?asOf=2026-12-31&preClosing=true").with(FIN1)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.preClosing").value(true)).andExpect(jsonPath("$.totals[0].balanced").value(true))
+            .andReturn().getResponse().getContentAsString();
+        assertTrue(JsonPath.<List<?>>read(closed, "$.accounts[?(@.accountClass == 'INCOME')]").isEmpty());
+        assertTrue(!JsonPath.<List<?>>read(pre, "$.accounts[?(@.accountClass == 'INCOME')]").isEmpty());
+
+        // The register: annual forms at the year end, due three months later; Form 7 monthly.
+        mvc.perform(post(R + "/submissions").with(FIN1).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"returnCode\":\"FORM6_FINANCIAL_POSITION\",\"periodEnd\":\"2026-11-30\"}")).andExpect(status().isBadRequest());
+        mvc.perform(post(R + "/submissions").with(FIN1).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"returnCode\":\"FORM6_FINANCIAL_POSITION\",\"periodEnd\":\"2026-12-31\"}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.dueDate").value("2027-03-31")).andExpect(jsonPath("$.form").value("Form 6"));
+        mvc.perform(post(R + "/submissions").with(FIN1).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"returnCode\":\"FORM7_COMPREHENSIVE_INCOME\",\"periodEnd\":\"2026-11-30\"}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.dueDate").value("2026-12-15"));
+        mvc.perform(post(R + "/submissions").with(FIN1).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"returnCode\":\"FORM8_OTHER_DISCLOSURES\",\"periodEnd\":\"2026-12-31\"}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.dueDate").value("2027-03-31"));
     }
 
     String appropriation(String key, String lines, int expected) throws Exception {

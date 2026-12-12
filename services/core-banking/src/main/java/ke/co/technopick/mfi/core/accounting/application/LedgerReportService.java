@@ -38,7 +38,9 @@ public class LedgerReportService {
 
     public record CurrencyTotal(String currency, String debit, String credit, String difference, boolean balanced) { }
 
-    public record TrialBalance(LocalDate asOf, String branchCode, List<TrialBalanceLine> accounts, List<CurrencyTotal> totals) { }
+    /** {@code preClosing}: the closing entry of the year of {@code asOf} is left out, so income and expenses show the year (ADR-0064). */
+    public record TrialBalance(LocalDate asOf, String branchCode, boolean preClosing, List<TrialBalanceLine> accounts,
+                               List<CurrencyTotal> totals) { }
 
     public record ActivityLine(LocalDate businessDate, OffsetDateTime postedAt, UUID entryId, String source, String reference,
                                String narrative, String branchCode, String depositAccount, String debit, String credit,
@@ -79,6 +81,11 @@ public class LedgerReportService {
 
     @Transactional(readOnly = true)
     public TrialBalance trialBalance(UUID tenantId, LocalDate asOf, String branchCode) {
+        return trialBalance(tenantId, asOf, branchCode, false);
+    }
+
+    @Transactional(readOnly = true)
+    public TrialBalance trialBalance(UUID tenantId, LocalDate asOf, String branchCode, boolean preClosing) {
         session.bind(tenantId);
         LocalDate date = asOf == null ? businessDates.current() : asOf;
         String branch = blankToNull(branchCode);
@@ -89,11 +96,12 @@ public class LedgerReportService {
                   JOIN ledger.journal_entry e ON e.tenant_id = l.tenant_id AND e.entry_id = l.entry_id
                   JOIN ledger.gl_account a ON a.tenant_id = l.tenant_id AND a.account_code = l.account_code
                  WHERE e.business_date <= :d AND (CAST(:b AS varchar) IS NULL OR l.branch_code = :b)
+                   AND NOT (:pre AND e.source = 'YEAR_END' AND e.business_date >= :jan1)
                  GROUP BY a.account_code, a.name, a.account_class, a.currency
                 HAVING sum(CASE l.side WHEN 'D' THEN l.amount ELSE -l.amount END) <> 0
                  ORDER BY a.account_code
                 """)
-            .param("d", date).param("b", branch)
+            .param("d", date).param("b", branch).param("pre", preClosing).param("jan1", date.withDayOfYear(1))
             .query((rs, i) -> {
                 BigDecimal net = rs.getBigDecimal("net");
                 String cls = rs.getString("account_class");
@@ -111,7 +119,7 @@ public class LedgerReportService {
         List<CurrencyTotal> totals = new ArrayList<>();
         byCurrency.forEach((c, t) -> totals.add(new CurrencyTotal(c, plain(t[0]), plain(t[1]), plain(t[0].subtract(t[1])),
                 t[0].compareTo(t[1]) == 0)));
-        return new TrialBalance(date, branch, lines, totals);
+        return new TrialBalance(date, branch, preClosing, lines, totals);
     }
 
     @Transactional(readOnly = true)
