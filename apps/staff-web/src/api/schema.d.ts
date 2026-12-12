@@ -3540,6 +3540,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/savings/cash-order-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CashOrder_settings"];
+        put: operations["CashOrder_saveSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/cash-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CashOrder_list"];
+        put?: never;
+        post: operations["CashOrder_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/cash-orders/{orderId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CashOrder_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/cash-orders/{orderId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CashOrder_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/cash-orders/{orderId}/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CashOrder_dispatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/cash-orders/{orderId}/receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CashOrder_receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/cash-orders/{orderId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CashOrder_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/savings/cash-transfers": {
         parameters: {
             query?: never;
@@ -4599,6 +4711,67 @@ export interface components {
             lines?: components["schemas"]["ReturnLine"][];
             totalAssets?: string;
             totalDeposits?: string;
+        };
+        CashOrderNote: {
+            reason?: string;
+        };
+        CashOrderReference: {
+            reference: string;
+        };
+        CashOrderRequest: {
+            amount: string;
+            branchCode: string;
+            currency?: string;
+            /** @enum {string} */
+            direction: "TO_BANK" | "FROM_BANK";
+            idempotencyKey: string;
+            reason: string;
+        };
+        CashOrderSettingsRequest: {
+            bankAccount: string;
+            cashInTransitAccount: string;
+        };
+        CashOrderSettingsView: {
+            bankAccount?: string;
+            cashInTransitAccount?: string;
+            configured?: boolean;
+            inTransit?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            updatedBy?: string;
+        };
+        CashOrderView: {
+            amount?: string;
+            branchCode?: string;
+            /** Format: date */
+            businessDate?: string;
+            cancelReason?: string;
+            cancelledBy?: string;
+            currency?: string;
+            decidedBy?: string;
+            decisionReason?: string;
+            direction?: string;
+            /** Format: date */
+            dispatchDate?: string;
+            /** Format: uuid */
+            dispatchEntryId?: string;
+            dispatchReference?: string;
+            dispatchedBy?: string;
+            /** Format: uuid */
+            orderId?: string;
+            reason?: string;
+            /** Format: date */
+            receiveDate?: string;
+            /** Format: uuid */
+            receiveEntryId?: string;
+            receiveReference?: string;
+            receivedBy?: string;
+            replayed?: boolean;
+            /** Format: date-time */
+            requestedAt?: string;
+            requestedBy?: string;
+            status?: string;
+            vaultCash?: string;
         };
         CashTransferRequest: {
             amount: string;
@@ -13582,6 +13755,226 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatementIssue"][];
+                };
+            };
+        };
+    };
+    CashOrder_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashOrderSettingsView"];
+                };
+            };
+        };
+    };
+    CashOrder_saveSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashOrderSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashOrderSettingsView"];
+                };
+            };
+        };
+    };
+    CashOrder_list: {
+        parameters: {
+            query?: {
+                openOnly?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashOrderView"][];
+                };
+            };
+        };
+    };
+    CashOrder_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashOrderView"];
+                };
+            };
+        };
+    };
+    CashOrder_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CashOrderNote"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashOrderView"];
+                };
+            };
+        };
+    };
+    CashOrder_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashOrderNote"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashOrderView"];
+                };
+            };
+        };
+    };
+    CashOrder_dispatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashOrderReference"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashOrderView"];
+                };
+            };
+        };
+    };
+    CashOrder_receive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashOrderReference"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashOrderView"];
+                };
+            };
+        };
+    };
+    CashOrder_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashOrderNote"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashOrderView"];
                 };
             };
         };
