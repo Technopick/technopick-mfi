@@ -19,6 +19,8 @@ class SmsTemplatesTest {
     static Map<String, String> withCount(Map<String, String> m) {
         Map<String, String> all = new java.util.HashMap<>(m);
         all.put("count", "120");
+        all.put("branch", "Kakamega Town Branch Office 01");   // 30 characters, the most a branch name is cut to
+        all.put("balance", "12,500,000.00");
         return Map.copyOf(all);
     }
 
@@ -56,5 +58,15 @@ class SmsTemplatesTest {
         assertThrows(IllegalArgumentException.class, () -> SmsTemplates.render("PIN_SET", "en",
                 Map.of("sig", "Sacco\n", "time", "now")));
         assertThrows(IllegalArgumentException.class, () -> SmsTemplates.render("NOPE", "en", Map.of()));
+    }
+
+    @Test
+    void tellerAlertsFitTwoSmsWithTheLongestBranchName() {
+        for (String template : new String[] {"TELLER_DEPOSIT", "TELLER_WITHDRAWAL"}) {
+            for (String language : new String[] {"en", "sw"}) {
+                String body = SmsTemplates.render(template, language, WORST);
+                assertTrue(body.contains("Kakamega Town Branch Office 01") && body.contains("12,500,000.00"), body);
+            }
+        }
     }
 }

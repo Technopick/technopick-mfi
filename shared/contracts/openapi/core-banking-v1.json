@@ -5532,6 +5532,41 @@
         },
         "type": "object"
       },
+      "ResendOutcome": {
+        "properties": {
+          "messageId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "refused": {
+            "type": "string"
+          },
+          "resentAs": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ResendResult": {
+        "properties": {
+          "outcomes": {
+            "items": {
+              "$ref": "#/components/schemas/ResendOutcome"
+            },
+            "type": "array"
+          },
+          "refused": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "resent": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "ResolutionCreated": {
         "properties": {
           "resolutionId": {
@@ -6400,6 +6435,29 @@
         },
         "type": "object"
       },
+      "SmsBulkResend": {
+        "properties": {
+          "messageIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 0,
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 300,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "messageIds",
+          "reason"
+        ],
+        "type": "object"
+      },
       "SmsClaimRequest": {
         "properties": {
           "limit": {
@@ -6517,6 +6575,19 @@
         },
         "type": "object"
       },
+      "SmsResend": {
+        "properties": {
+          "reason": {
+            "maxLength": 300,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "SmsSentReport": {
         "properties": {
           "providerMessageId": {
@@ -6550,6 +6621,9 @@
           "signature": {
             "type": "string"
           },
+          "tellerAlerts": {
+            "type": "boolean"
+          },
           "updatedAt": {
             "format": "date-time",
             "type": "string"
@@ -6579,6 +6653,9 @@
             "minLength": 1,
             "type": "string"
           },
+          "tellerAlerts": {
+            "type": "boolean"
+          },
           "ussdCode": {
             "type": "string"
           }
@@ -6604,6 +6681,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "createdBy": {
+            "type": "string"
+          },
           "customerNumber": {
             "type": "string"
           },
@@ -6624,6 +6704,17 @@
           "notBefore": {
             "format": "date-time",
             "type": "string"
+          },
+          "resendOf": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "resendReason": {
+            "type": "string"
+          },
+          "resends": {
+            "format": "int32",
+            "type": "integer"
           },
           "sentAt": {
             "format": "date-time",
@@ -7468,6 +7559,9 @@
             "type": "string"
           },
           "narrative": {
+            "type": "string"
+          },
+          "reference": {
             "type": "string"
           },
           "replayed": {
@@ -12325,6 +12419,36 @@
         ]
       }
     },
+    "/api/v1/notifications/sms/resend": {
+      "post": {
+        "operationId": "Notification_resendMany",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsBulkResend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResendResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "notification-controller"
+        ]
+      }
+    },
     "/api/v1/notifications/sms/{messageId}/delivery": {
       "post": {
         "operationId": "SmsGateway_delivery",
@@ -12404,6 +12528,47 @@
         },
         "tags": [
           "sms-gateway-controller"
+        ]
+      }
+    },
+    "/api/v1/notifications/sms/{messageId}/resend": {
+      "post": {
+        "operationId": "Notification_resend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "messageId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsResend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmsView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "notification-controller"
         ]
       }
     },

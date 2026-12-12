@@ -935,6 +935,66 @@ describe("screens", () => {
     expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ language: "sw", paymentAlerts: true, reminders: false });
   });
 
+  it("lets a branch manager resend a member's failed SMS with a reason, to the same phone", async () => {
+    const customer = {
+      customerNumber: "CU26-0000005", firstName: "Chebet", lastName: "Kirui", status: "ACTIVE", createdBy: "user:officer-1",
+      idType: "NATIONAL_ID", idNumber: "45678901", phoneNumber: "254755000005",
+    };
+    const msg = (id: string, template: string, status: string, extra: object = {}) => ({ messageId: id, createdAt: "2026-11-28T08:00:00Z",
+      customerNumber: "CU26-0000005", template, category: "SECURITY", language: "en", body: `Sacco: body of ${id}`, status, attempts: 1,
+      resends: 0, ...extra });
+    let resent = false;
+    const { api, calls } = fakeApi({
+      "GET /api/v1/customers/CU26-0000005": () => customer,
+      "GET /api/v1/savings/accounts?customerNumber=CU26-0000005": () => [],
+      "GET /api/v1/customers/CU26-0000005/member-pin": () => ({ customerNumber: "CU26-0000005", status: "NONE", failedAttempts: 0,
+        maxAttempts: 3, setups: [], recentEvents: [] }),
+      "GET /api/v1/customers/CU26-0000005/sms": () => ({ customerNumber: "CU26-0000005", phone: "2547*****005", smsEnabled: true,
+        preferences: { language: "en", paymentAlerts: true, reminders: true },
+        messages: [
+          ...(resent ? [msg("m-9", "TELLER_WITHDRAWAL", "QUEUED", { attempts: 0, resendOf: "m-1", resendReason: "Phone back on",
+            createdBy: "user:bm-1" })] : []),
+          msg("m-1", "TELLER_WITHDRAWAL", "FAILED", { lastError: "handset off", resends: resent ? 1 : 0 }),
+          msg("m-2", "PIN_SETUP_READY", "FAILED", { lastError: "handset off" })] }),
+      "POST /api/v1/notifications/sms/m-1/resend": () => { resent = true; return msg("m-9", "TELLER_WITHDRAWAL", "QUEUED"); },
+    });
+    renderAt("/customers/CU26-0000005", session("bm-1", "BRANCH_MANAGER"), api);
+    expect((await screen.findAllByText("Teller cash withdrawal")).length).toBe(1);
+    const resend = screen.getAllByRole("button", { name: "Resend" });
+    expect(resend).toHaveLength(1);   // not the PIN setup message
+    expect((resend[0] as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText(/Reason for resending/), "Phone back on");
+    await userEvent.click(screen.getByRole("button", { name: "Resend" }));
+    expect(await screen.findByText("Message queued to send again to the same phone.")).toBeTruthy();
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ reason: "Phone back on" });
+    expect(await screen.findByText("Resent by user:bm-1: Phone back on")).toBeTruthy();
+    expect(screen.getByText("Resent 1 time")).toBeTruthy();
+  });
+
+  it("lets operations resend selected failed SMS after an outage and shows what was not resent", async () => {
+    const failed = (id: string, extra: object = {}) => ({ messageId: id, createdAt: "2026-11-28T08:00:00Z", customerNumber: "CU26-0000007",
+      template: "TELLER_DEPOSIT", category: "TRANSACTIONAL", language: "en", body: `Sacco: ${id}`, status: "FAILED", attempts: 5,
+      resends: 0, ...extra });
+    const { api, calls } = fakeApi({
+      "GET /api/v1/notifications/settings": () => ({ enabled: true, signature: "Test Sacco", reminderHour: 8, tellerAlerts: true }),
+      "GET /api/v1/notifications/sms?status=FAILED": () => ({ lastSevenDays: { FAILED: 3 },
+        messages: [failed("f-1"), failed("f-2"), failed("f-3", { resends: 3 })] }),
+      "POST /api/v1/notifications/sms/resend": () => ({ resent: 1, refused: 1, outcomes: [
+        { messageId: "f-1", resentAs: "n-1" },
+        { messageId: "f-2", refused: "not resent: it failed more than 3 days ago and would no longer be timely" }] }),
+    });
+    renderAt("/sms", session("ops-1", "OPERATIONS"), api);
+    expect(await screen.findByLabelText("SMS for teller cash deposits and withdrawals (withdrawal alerts ignore members' opt-outs)"))
+      .toBeTruthy();
+    await userEvent.click(await screen.findByRole("button", { name: "Select all that can be resent (2)" }));
+    expect((screen.getByRole("button", { name: "Resend selected (2)" }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText("Reason"), "Provider outage");
+    await userEvent.click(screen.getByRole("button", { name: "Resend selected (2)" }));
+    expect(await screen.findByText("1 queued to send again, 1 not resent.")).toBeTruthy();
+    expect(screen.getByText(/more than 3 days ago/)).toBeTruthy();
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ messageIds: ["f-1", "f-2"], reason: "Provider outage" });
+  });
+
   it("lets a supervisor switch SMS on and shows failed messages; operations only read the settings", async () => {
     const settings = { enabled: false, signature: "Test Sacco", senderId: "", ussdCode: "*483*1#", reminderHour: 8 };
     const overview = (status: string) => ({ lastSevenDays: { QUEUED: 2, DISPATCHED: 0, SENT: 1, DELIVERED: 40, FAILED: 1, SUPPRESSED: 3 },
@@ -955,7 +1015,7 @@ describe("screens", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save SMS settings" }));
     expect(await screen.findByText("SMS to members is on.")).toBeTruthy();
     expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ enabled: true, signature: "Test Sacco", senderId: "",
-      ussdCode: "*483*1#", reminderHour: 8 });
+      ussdCode: "*483*1#", reminderHour: 8, tellerAlerts: true });
     await userEvent.selectOptions(screen.getByLabelText("Show"), "QUEUED");
     expect(await screen.findByText("None.")).toBeTruthy();
 

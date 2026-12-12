@@ -1732,6 +1732,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications/sms/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Notification_resendMany"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications/sms/{messageId}/delivery": {
         parameters: {
             query?: never;
@@ -1758,6 +1774,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["SmsGateway_failed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/sms/{messageId}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Notification_resend"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5429,6 +5461,20 @@ export interface components {
             /** Format: int32 */
             toVersion?: number;
         };
+        ResendOutcome: {
+            /** Format: uuid */
+            messageId?: string;
+            refused?: string;
+            /** Format: uuid */
+            resentAs?: string;
+        };
+        ResendResult: {
+            outcomes?: components["schemas"]["ResendOutcome"][];
+            /** Format: int32 */
+            refused?: number;
+            /** Format: int32 */
+            resent?: number;
+        };
         ResolutionCreated: {
             /** Format: uuid */
             resolutionId?: string;
@@ -5707,6 +5753,10 @@ export interface components {
             /** Format: int64 */
             shares?: number;
         };
+        SmsBulkResend: {
+            messageIds: string[];
+            reason: string;
+        };
         SmsClaimRequest: {
             /** Format: int32 */
             limit?: number;
@@ -5744,6 +5794,9 @@ export interface components {
             updatedAt?: string;
             updatedBy?: string;
         };
+        SmsResend: {
+            reason: string;
+        };
         SmsSentReport: {
             providerMessageId: string;
             /** Format: uuid */
@@ -5755,6 +5808,7 @@ export interface components {
             reminderHour?: number;
             senderId?: string;
             signature?: string;
+            tellerAlerts?: boolean;
             /** Format: date-time */
             updatedAt?: string;
             updatedBy?: string;
@@ -5766,6 +5820,7 @@ export interface components {
             reminderHour?: number;
             senderId?: string;
             signature: string;
+            tellerAlerts?: boolean;
             ussdCode?: string;
         };
         SmsView: {
@@ -5775,6 +5830,7 @@ export interface components {
             category?: string;
             /** Format: date-time */
             createdAt?: string;
+            createdBy?: string;
             customerNumber?: string;
             /** Format: date-time */
             deliveredAt?: string;
@@ -5784,6 +5840,11 @@ export interface components {
             messageId?: string;
             /** Format: date-time */
             notBefore?: string;
+            /** Format: uuid */
+            resendOf?: string;
+            resendReason?: string;
+            /** Format: int32 */
+            resends?: number;
             /** Format: date-time */
             sentAt?: string;
             status?: string;
@@ -6078,6 +6139,7 @@ export interface components {
             /** @enum {string} */
             kind?: "DEPOSIT" | "WITHDRAWAL";
             narrative?: string;
+            reference?: string;
             replayed?: boolean;
             /** Format: date-time */
             requestedAt?: string;
@@ -9154,6 +9216,30 @@ export interface operations {
             };
         };
     };
+    Notification_resendMany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmsBulkResend"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResendResult"];
+                };
+            };
+        };
+    };
     SmsGateway_delivery: {
         parameters: {
             query?: never;
@@ -9192,6 +9278,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SmsFailureReport"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SmsView"];
+                };
+            };
+        };
+    };
+    Notification_resend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmsResend"];
             };
         };
         responses: {
