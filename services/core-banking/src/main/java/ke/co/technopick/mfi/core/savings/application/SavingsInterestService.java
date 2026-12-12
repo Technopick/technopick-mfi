@@ -37,7 +37,8 @@ public class SavingsInterestService {
 
     public record PostingResult(BigDecimal gross, BigDecimal tax, BigDecimal net) { }
 
-    private record Eligible(UUID accountId, BigDecimal balance, BigDecimal periodExact, BigDecimal periodPosted) { }
+    private record Eligible(UUID accountId, BigDecimal balance, BigDecimal rate, BigDecimal periodExact,
+                            BigDecimal periodPosted) { }
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
@@ -51,33 +52,33 @@ public class SavingsInterestService {
         this.outbox = outbox;
     }
 
-    /** Product and branch combinations whose accounts earn interest. */
+    /** Product and branch combinations whose accounts can earn interest on a day (V62: rate schedules in force). */
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
-    public List<AccrualGroup> accrualGroups() {
+    public List<AccrualGroup> accrualGroups(LocalDate date) {
         return jdbc.sql("""
                 SELECT DISTINCT a.product_code, a.branch_code
                   FROM savings.deposit_account a
-                  JOIN savings.deposit_product p ON p.tenant_id = a.tenant_id AND p.product_code = a.product_code
-                 WHERE p.interest_rate > 0 AND a.status <> 'CLOSED'
+                 WHERE a.status <> 'CLOSED' AND savings.product_earns(a.tenant_id, a.product_code, :d)
                  ORDER BY 1, 2
                 """)
+            .param("d", date)
             .query((rs, i) -> new AccrualGroup(rs.getString(1), rs.getString(2))).list();
     }
 
     /** Accrues one day's interest for one product at one branch. Already-accrued accounts are skipped. */
     @Transactional(propagation = Propagation.MANDATORY)
     public AccrualResult accrue(UUID tenantId, AccrualGroup group, LocalDate date, String actor) {
-        record Product(BigDecimal rate, BigDecimal minBalance, String expense, String payable, String currency) { }
+        record Product(String expense, String payable, String currency) { }
         Product p = jdbc.sql("""
-                SELECT interest_rate, interest_min_balance, gl_interest_expense, gl_interest_payable, currency
+                SELECT gl_interest_expense, gl_interest_payable, currency
                   FROM savings.deposit_product WHERE product_code = :p
                 """)
             .param("p", group.productCode())
-            .query((rs, i) -> new Product(rs.getBigDecimal(1), rs.getBigDecimal(2), rs.getString(3), rs.getString(4),
-                    rs.getString(5)))
+            .query((rs, i) -> new Product(rs.getString(1), rs.getString(2), rs.getString(3)))
             .single();
+        // The rate in force for each balance on the day: a schedule's tier, or the product's flat rate and minimum.
         List<Eligible> eligible = jdbc.sql("""
-                SELECT a.account_id, bal.balance, COALESCE(prev.exact, 0) AS exact, COALESCE(prev.posted, 0) AS posted
+                SELECT a.account_id, bal.balance, r.rate, COALESCE(prev.exact, 0) AS exact, COALESCE(prev.posted, 0) AS posted
                   FROM savings.deposit_account a
                   CROSS JOIN LATERAL (
                         SELECT COALESCE(sum(CASE l.side WHEN 'C' THEN l.amount ELSE -l.amount END), 0) AS balance
@@ -92,15 +93,16 @@ public class SavingsInterestService {
                            AND i.business_date > COALESCE((SELECT max(x.period_end) FROM savings.interest_posting x
                                                             WHERE x.tenant_id = a.tenant_id AND x.account_id = a.account_id),
                                                           '-infinity'::date)) prev
+                  CROSS JOIN LATERAL (SELECT savings.rate_for(a.tenant_id, a.product_code, :d, bal.balance) AS rate) r
                  WHERE a.product_code = :p AND a.branch_code = :b AND a.status <> 'CLOSED'
-                   AND bal.balance > 0 AND bal.balance >= :min
+                   AND bal.balance > 0 AND r.rate > 0
                    AND NOT EXISTS (SELECT 1 FROM savings.interest_accrual d
                                     WHERE d.tenant_id = a.tenant_id AND d.account_id = a.account_id AND d.business_date = :d)
                  ORDER BY a.account_number
                 """)
-            .param("d", date).param("p", group.productCode()).param("b", group.branchCode()).param("min", p.minBalance())
+            .param("d", date).param("p", group.productCode()).param("b", group.branchCode())
             .query((rs, i) -> new Eligible(rs.getObject("account_id", UUID.class), rs.getBigDecimal("balance"),
-                    rs.getBigDecimal("exact"), rs.getBigDecimal("posted")))
+                    rs.getBigDecimal("rate"), rs.getBigDecimal("exact"), rs.getBigDecimal("posted")))
             .list();
         if (eligible.isEmpty()) {
             return new AccrualResult(0, BigDecimal.ZERO.setScale(2));
@@ -109,7 +111,7 @@ public class SavingsInterestService {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Eligible e : eligible) {
             BigDecimal post = SavingsInterest.postToday(e.periodExact(), e.periodPosted(),
-                    SavingsInterest.daily(e.balance(), p.rate()));
+                    SavingsInterest.daily(e.balance(), e.rate()));
             today.add(post);
             total = total.add(post);
         }
@@ -131,7 +133,7 @@ public class SavingsInterestService {
                     VALUES (:tenant, :account, :d, :p, :b, :balance, :rate, :posted, :entry)
                     """)
                 .param("tenant", tenantId).param("account", e.accountId()).param("d", date).param("p", group.productCode())
-                .param("b", group.branchCode()).param("balance", e.balance()).param("rate", p.rate()).param("posted", post)
+                .param("b", group.branchCode()).param("balance", e.balance()).param("rate", e.rate()).param("posted", post)
                 .param("entry", post.signum() > 0 ? entryId : null).update();
         }
         return new AccrualResult(eligible.size(), total);
@@ -161,13 +163,14 @@ public class SavingsInterestService {
         record Acc(String number, String branch, String control, String currency, BigDecimal taxRate, String payable,
                    String taxGl) { }
         Acc a = jdbc.sql("""
-                SELECT a.account_number, a.branch_code, a.gl_control_account, a.currency, p.withholding_tax_rate,
+                SELECT a.account_number, a.branch_code, a.gl_control_account, a.currency,
+                       savings.tax_rate_for(a.tenant_id, a.account_id, :d),
                        p.gl_interest_payable, p.gl_withholding_tax
                   FROM savings.deposit_account a
                   JOIN savings.deposit_product p ON p.tenant_id = a.tenant_id AND p.product_code = a.product_code
                  WHERE a.account_id = :id FOR UPDATE OF a
                 """)
-            .param("id", accountId)
+            .param("id", accountId).param("d", date)
             .query((rs, i) -> new Acc(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
                     rs.getBigDecimal(5), rs.getString(6), rs.getString(7)))
             .single();

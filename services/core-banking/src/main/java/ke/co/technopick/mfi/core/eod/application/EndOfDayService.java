@@ -235,7 +235,7 @@ public class EndOfDayService {
             BigDecimal accruedAmount = BigDecimal.ZERO.setScale(2);
             List<AccrualGroup> groups = tx.execute(s -> {
                 session.bind(tenantId);
-                return interest.accrualGroups();
+                return interest.accrualGroups(date);
             });
             for (AccrualGroup g : groups) {
                 AccrualResult r = tx.execute(s -> {

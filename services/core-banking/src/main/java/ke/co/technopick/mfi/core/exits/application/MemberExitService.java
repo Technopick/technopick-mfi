@@ -347,7 +347,9 @@ public class MemberExitService {
     private List<Account> accounts(UUID customerId, boolean lock) {
         return jdbc.sql("""
                 SELECT a.account_id, a.account_number, a.gl_control_account, a.branch_code, a.currency, b.ledger_balance,
-                       membership.unposted_interest(a.tenant_id, a.account_id) AS interest, p.withholding_tax_rate,
+                       membership.unposted_interest(a.tenant_id, a.account_id) AS interest,
+                       savings.tax_rate_for(a.tenant_id, a.account_id,
+                           (SELECT bd.current_date_ FROM tenancy.business_date bd WHERE bd.tenant_id = a.tenant_id)) AS withholding_tax_rate,
                        p.gl_interest_payable, p.gl_withholding_tax
                   FROM savings.deposit_account a
                   JOIN savings.account_balance b ON b.tenant_id = a.tenant_id AND b.account_id = a.account_id
