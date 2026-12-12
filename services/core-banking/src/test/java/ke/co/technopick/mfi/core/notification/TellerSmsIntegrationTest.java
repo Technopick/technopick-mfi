@@ -106,17 +106,6 @@ class TellerSmsIntegrationTest {
         assertEquals(0, r.getExitCode(), r.getStderr());
     }
 
-    String transfer(String key, String amount, int expected) throws Exception {
-        return mvc.perform(post(S + "/till-sessions/" + session + "/transfers").with(TELLER).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"idempotencyKey\":\"%s\",\"direction\":\"VAULT_TO_TILL\",\"amount\":\"%s\"}".formatted(key, amount)))
-            .andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
-    }
-
-    String close(String body, int expected) throws Exception {
-        return mvc.perform(post(S + "/till-sessions/" + session + "/close").with(TELLER).contentType(MediaType.APPLICATION_JSON).content(body))
-            .andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
-    }
-
     static final JwtRequestPostProcessor OPS = as("ops-1", "OPERATIONS");
     static final JwtRequestPostProcessor INTEGRATION = jwt().jwt(j -> j.subject("svc").claim("azp", "mfi-integration"))
         .authorities(new SimpleGrantedAuthority("ROLE_INTEGRATION"));

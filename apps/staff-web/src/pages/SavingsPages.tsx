@@ -112,7 +112,7 @@ function CashForm({ account, onDone }: { account: Account; onDone: () => void })
       {result && (
         <p className="ok" role="status">
           {result.status === "POSTED"
-            ? `Posted: ${formatMoney(result.amount, result.currency)} ${result.kind === "DEPOSIT" ? "deposited" : "withdrawn"}.`
+            ? `Posted: ${formatMoney(result.amount, result.currency)} ${result.kind === "DEPOSIT" ? "deposited" : "withdrawn"}. Ref ${result.reference ?? ""} (on the member's SMS).`
             : `${formatMoney(result.amount, result.currency)} is above the cash limit and is waiting for a supervisor. Do not pay out or accept the cash until it is approved.`}
         </p>
       )}
