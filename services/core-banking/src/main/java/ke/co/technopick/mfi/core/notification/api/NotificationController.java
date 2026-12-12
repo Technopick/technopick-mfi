@@ -2,14 +2,21 @@ package ke.co.technopick.mfi.core.notification.api;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Size;
+import java.util.List;
+import java.util.UUID;
 import ke.co.technopick.mfi.core.identity.api.CurrentCaller;
 import ke.co.technopick.mfi.core.notification.application.SmsService;
 import ke.co.technopick.mfi.core.notification.application.SmsService.MemberSms;
+import ke.co.technopick.mfi.core.notification.application.SmsService.ResendResult;
 import ke.co.technopick.mfi.core.notification.application.SmsService.SmsOverview;
 import ke.co.technopick.mfi.core.notification.application.SmsService.SmsSettings;
+import ke.co.technopick.mfi.core.notification.application.SmsService.SmsView;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -21,7 +28,12 @@ public class NotificationController {
 
     public record SmsPreferenceUpdate(@NotBlank String language, boolean paymentAlerts, boolean reminders) { }
 
-    public record SmsSettingsUpdate(boolean enabled, @NotBlank String signature, String senderId, String ussdCode, int reminderHour) { }
+    public record SmsSettingsUpdate(boolean enabled, @NotBlank String signature, String senderId, String ussdCode, int reminderHour,
+                                    Boolean tellerAlerts) { }
+
+    public record SmsResend(@NotBlank @Size(min = 3, max = 300) String reason) { }
+
+    public record SmsBulkResend(@NotEmpty @Size(max = 200) List<UUID> messageIds, @NotBlank @Size(min = 3, max = 300) String reason) { }
 
     private final SmsService sms;
     private final CurrentCaller caller;
@@ -53,12 +65,26 @@ public class NotificationController {
     @PreAuthorize("hasRole('SUPERVISOR')")
     public SmsSettings saveSettings(@Valid @RequestBody SmsSettingsUpdate u) {
         return sms.saveSettings(caller.tenantId(), u.enabled(), u.signature(), u.senderId(), u.ussdCode(), u.reminderHour(),
-                caller.actor());
+                u.tellerAlerts(), caller.actor());
     }
 
     @GetMapping(path = "/api/v1/notifications/sms", produces = "application/json")
     @PreAuthorize("hasAnyRole('OPERATIONS', 'SUPERVISOR')")
     public SmsOverview overview(@RequestParam(required = false) String status) {
         return sms.overview(caller.tenantId(), status);
+    }
+
+    /** Resend one failed message (from the member's SMS list or the SMS page). */
+    @PostMapping(path = "/api/v1/notifications/sms/{messageId}/resend", produces = "application/json")
+    @PreAuthorize("hasAnyRole('BRANCH_MANAGER', 'OPERATIONS', 'SUPERVISOR')")
+    public SmsView resend(@PathVariable UUID messageId, @Valid @RequestBody SmsResend r) {
+        return sms.resend(caller.tenantId(), messageId, r.reason(), caller.actor());
+    }
+
+    /** Resend several failed messages, for example after a provider outage; each is checked on its own. */
+    @PostMapping(path = "/api/v1/notifications/sms/resend", produces = "application/json")
+    @PreAuthorize("hasAnyRole('OPERATIONS', 'SUPERVISOR')")
+    public ResendResult resendMany(@Valid @RequestBody SmsBulkResend r) {
+        return sms.resendMany(caller.tenantId(), r.messageIds(), r.reason(), caller.actor());
     }
 }

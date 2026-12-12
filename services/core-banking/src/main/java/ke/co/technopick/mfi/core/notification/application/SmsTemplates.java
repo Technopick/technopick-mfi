@@ -16,7 +16,13 @@ public final class SmsTemplates {
 
     public record Template(Category category, String en, String sw) { }
 
-    public static final Map<String, Template> ALL = Map.ofEntries(Map.entry("LOAN_RESCHEDULED", new Template(Category.SERVICE,
+    public static final Map<String, Template> ALL = Map.ofEntries(Map.entry("TELLER_DEPOSIT", new Template(Category.TRANSACTIONAL,
+            "{sig}: Cash deposit of KES {amount} to account {account} at {branch} on {time}. Ref {ref}. New balance KES {balance}.",
+            "{sig}: Amana ya pesa taslimu KES {amount} kwenye akaunti {account} tawi la {branch} tarehe {time}. Kumb. {ref}. Salio jipya KES {balance}.")),
+        Map.entry("TELLER_WITHDRAWAL", new Template(Category.SECURITY,
+            "{sig}: Cash withdrawal of KES {amount} from account {account} at {branch} on {time}. Ref {ref}. New balance KES {balance}. Not you? Call your branch at once.",
+            "{sig}: Umetoa pesa taslimu KES {amount} kutoka akaunti {account} tawi la {branch} tarehe {time}. Kumb. {ref}. Salio jipya KES {balance}. Si wewe? Piga simu tawi lako mara moja.")),
+        Map.entry("LOAN_RESCHEDULED", new Template(Category.SERVICE,
             "{sig}: Your loan {loan} has a new schedule: {count} instalments, usually KES {amount}, the first due {date}. Ask your branch for details.",
             "{sig}: Mkopo wako {loan} una ratiba mpya: awamu {count}, kwa kawaida KES {amount}, ya kwanza tarehe {date}. Uliza tawi lako kwa maelezo.")),
         Map.entry("PAYMENT_LOAN", new Template(Category.TRANSACTIONAL,

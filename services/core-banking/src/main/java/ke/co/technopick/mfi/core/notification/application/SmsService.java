@@ -32,7 +32,13 @@ public class SmsService {
 
     public record SmsView(UUID messageId, OffsetDateTime createdAt, String customerNumber, String template, String category,
                           String language, String body, String status, String suppressedReason, int attempts,
-                          OffsetDateTime notBefore, OffsetDateTime sentAt, OffsetDateTime deliveredAt, String lastError) { }
+                          OffsetDateTime notBefore, OffsetDateTime sentAt, OffsetDateTime deliveredAt, String lastError,
+                          UUID resendOf, String resendReason, String createdBy, int resends) { }
+
+    /** The outcome of a resend for one message: the new message, or why it was not resent. */
+    public record ResendOutcome(UUID messageId, UUID resentAs, String refused) { }
+
+    public record ResendResult(int resent, int refused, List<ResendOutcome> outcomes) { }
 
     public record SmsPreferences(String language, boolean paymentAlerts, boolean reminders, String updatedBy,
                                  OffsetDateTime updatedAt) { }
@@ -41,7 +47,7 @@ public class SmsService {
                             List<SmsView> messages) { }
 
     public record SmsSettings(boolean enabled, String signature, String senderId, String ussdCode, int reminderHour,
-                              String updatedBy, OffsetDateTime updatedAt) { }
+                              boolean tellerAlerts, String updatedBy, OffsetDateTime updatedAt) { }
 
     public record SmsOverview(Map<String, Integer> lastSevenDays, List<SmsView> messages) { }
 
@@ -49,7 +55,9 @@ public class SmsService {
     private static final long[] BACKOFF_MINUTES = {1, 5, 15, 60};
     private static final String VIEW = """
             SELECT m.message_id, m.created_at, c.customer_number, m.template, m.category, m.language, m.body, m.status,
-                   m.suppressed_reason, m.attempts, m.not_before, m.sent_at, m.delivered_at, m.last_error
+                   m.suppressed_reason, m.attempts, m.not_before, m.sent_at, m.delivered_at, m.last_error,
+                   m.resend_of, m.resend_reason, m.created_by,
+                   (SELECT count(*) FROM notify.sms_message r WHERE r.tenant_id = m.tenant_id AND r.resend_of = m.message_id)
               FROM notify.sms_message m JOIN customer.customer c ON c.tenant_id = m.tenant_id AND c.customer_id = m.customer_id
             """;
 
@@ -220,15 +228,18 @@ public class SmsService {
     @Transactional(readOnly = true)
     public SmsSettings settings(UUID tenantId) {
         session.bind(tenantId);
-        return jdbc.sql("SELECT enabled, signature, sender_id, ussd_code, reminder_hour, updated_by, updated_at FROM notify.sms_settings")
+        return jdbc.sql("""
+                SELECT enabled, signature, sender_id, ussd_code, reminder_hour, teller_alerts, updated_by, updated_at
+                  FROM notify.sms_settings
+                """)
             .query((rs, i) -> new SmsSettings(rs.getBoolean(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5),
-                    rs.getString(6), rs.getObject(7, OffsetDateTime.class)))
-            .optional().orElse(new SmsSettings(false, null, null, null, 8, null, null));
+                    rs.getBoolean(6), rs.getString(7), rs.getObject(8, OffsetDateTime.class)))
+            .optional().orElse(new SmsSettings(false, null, null, null, 8, true, null, null));
     }
 
     @Transactional
     public SmsSettings saveSettings(UUID tenantId, boolean enabled, String signature, String senderId, String ussdCode,
-                                   int reminderHour, String actor) {
+                                   int reminderHour, Boolean tellerAlerts, String actor) {
         session.bind(tenantId);
         if (signature == null || !signature.strip().matches("^[A-Za-z0-9][A-Za-z0-9 .&-]{1,19}$")) {
             throw new IllegalArgumentException("signature: 2 to 20 letters, digits, spaces or . & - (it starts every SMS)");
@@ -245,13 +256,15 @@ public class SmsService {
             throw new IllegalArgumentException("reminders are sent between 07:00 and 19:00");
         }
         jdbc.sql("""
-                INSERT INTO notify.sms_settings (tenant_id, enabled, signature, sender_id, ussd_code, reminder_hour, updated_by)
-                VALUES (tenancy.current_tenant(), :en, :sig, :sender, :ussd, :hour, :actor)
+                INSERT INTO notify.sms_settings (tenant_id, enabled, signature, sender_id, ussd_code, reminder_hour, teller_alerts,
+                    updated_by)
+                VALUES (tenancy.current_tenant(), :en, :sig, :sender, :ussd, :hour, COALESCE(CAST(:teller AS boolean), true), :actor)
                 ON CONFLICT (tenant_id) DO UPDATE SET enabled = EXCLUDED.enabled, signature = EXCLUDED.signature,
                     sender_id = EXCLUDED.sender_id, ussd_code = EXCLUDED.ussd_code, reminder_hour = EXCLUDED.reminder_hour,
+                    teller_alerts = COALESCE(CAST(:teller AS boolean), notify.sms_settings.teller_alerts),
                     updated_by = EXCLUDED.updated_by, updated_at = clock_timestamp()
                 """).param("en", enabled).param("sig", signature.strip()).param("sender", sender).param("ussd", ussd)
-            .param("hour", reminderHour).param("actor", actor).update();
+            .param("hour", reminderHour).param("teller", tellerAlerts).param("actor", actor).update();
         return settings(tenantId);
     }
 
@@ -276,6 +289,89 @@ public class SmsService {
         return new SmsOverview(counts, messages);
     }
 
+    // ------------------------------------------------------------------ resending (ADR-0061)
+
+    /**
+     * Resends a failed message as a new message with the same phone and text, linked to the original.
+     * The original is never changed. Refusals are plain-language 409s (the database checks the same rules).
+     */
+    @Transactional
+    public SmsView resend(UUID tenantId, UUID messageId, String reason, String actor) {
+        session.bind(tenantId);
+        return view(resendOne(messageId, reason(reason), actor));
+    }
+
+    /** Resends several failed messages (at most 200), each on its own; one refusal does not stop the others. */
+    public ResendResult resendMany(UUID tenantId, List<UUID> messageIds, String reason, String actor) {
+        if (messageIds == null || messageIds.isEmpty() || messageIds.size() > 200) {
+            throw new IllegalArgumentException("choose between 1 and 200 messages to resend");
+        }
+        String why = reason(reason);
+        List<ResendOutcome> outcomes = new ArrayList<>();
+        for (UUID id : new java.util.LinkedHashSet<>(messageIds)) {
+            try {
+                UUID newId = tx.execute(status -> {
+                    session.bind(tenantId);
+                    return resendOne(id, why, actor);
+                });
+                outcomes.add(new ResendOutcome(id, newId, null));
+            } catch (ConflictException | NotFoundException e) {
+                outcomes.add(new ResendOutcome(id, null, e.getMessage()));
+            }
+        }
+        int resent = (int) outcomes.stream().filter(o -> o.resentAs() != null).count();
+        return new ResendResult(resent, outcomes.size() - resent, outcomes);
+    }
+
+    private UUID resendOne(UUID messageId, String reason, String actor) {
+        record Original(String status, String template, OffsetDateTime failedAt, boolean resent, boolean inFlight,
+                        boolean delivered, int resends) { }
+        Original o = jdbc.sql("""
+                SELECT m.status, m.template, COALESCE(m.failed_at, m.created_at), m.resend_of IS NOT NULL,
+                       EXISTS (SELECT 1 FROM notify.sms_message r WHERE r.tenant_id = m.tenant_id AND r.resend_of = m.message_id
+                                  AND r.status IN ('QUEUED', 'DISPATCHED')),
+                       EXISTS (SELECT 1 FROM notify.sms_message r WHERE r.tenant_id = m.tenant_id AND r.resend_of = m.message_id
+                                  AND r.status IN ('SENT', 'DELIVERED')),
+                       (SELECT count(*) FROM notify.sms_message r WHERE r.tenant_id = m.tenant_id AND r.resend_of = m.message_id)
+                  FROM notify.sms_message m WHERE m.message_id = :id FOR UPDATE
+                """).param("id", messageId)
+            .query((rs, i) -> new Original(rs.getString(1), rs.getString(2), rs.getObject(3, OffsetDateTime.class), rs.getBoolean(4),
+                    rs.getBoolean(5), rs.getBoolean(6), rs.getInt(7)))
+            .optional().orElseThrow(() -> new NotFoundException("SMS message not found"));
+        boolean enabled = jdbc.sql("SELECT EXISTS (SELECT 1 FROM notify.sms_settings WHERE enabled)").query(Boolean.class).single();
+        String refusal = !enabled ? "SMS is switched off for this institution"
+            : o.resent() ? "this is already a resend; resend the original message"
+            : !"FAILED".equals(o.status()) ? "only a failed message is resent (this one is " + o.status() + ")"
+            : "PIN_SETUP_READY".equals(o.template()) ? "a PIN setup message is not resent; ask for a new PIN setup"
+            : o.failedAt().isBefore(OffsetDateTime.now().minusDays(3)) ? "it failed more than 3 days ago and would no longer be timely"
+            : o.inFlight() ? "a resend of this message is already on its way"
+            : o.delivered() ? "a resend of this message has already been sent"
+            : o.resends() >= 3 ? "it has been resent 3 times already"
+            : null;
+        if (refusal != null) {
+            throw new ConflictException("not resent: " + refusal);
+        }
+        UUID newId = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO notify.sms_message (tenant_id, message_id, dedupe_key, customer_id, msisdn, template, category, language,
+                    body, status, not_before, created_by, resend_of, resend_reason)
+                SELECT tenant_id, :new, 'resend:' || message_id || ':' || (:n + 1), customer_id, msisdn, template, category, language,
+                       body, 'QUEUED', clock_timestamp(), :actor, message_id, :reason
+                  FROM notify.sms_message WHERE message_id = :id
+                """).param("new", newId).param("n", o.resends()).param("actor", actor).param("reason", reason)
+            .param("id", messageId).update();
+        LOG.info("SMS {} resent as {} by {}", messageId, newId, actor);
+        return newId;
+    }
+
+    private static String reason(String reason) {
+        String r = reason == null ? "" : reason.strip();
+        if (r.length() < 3 || r.length() > 300) {
+            throw new IllegalArgumentException("reason: 3 to 300 characters (why the message is resent)");
+        }
+        return r;
+    }
+
     // ------------------------------------------------------------------
 
     private record Row(String status, int attempts, String providerMessageId) { }
@@ -294,7 +390,7 @@ public class SmsService {
         return new SmsView(rs.getObject(1, UUID.class), rs.getObject(2, OffsetDateTime.class), rs.getString(3), rs.getString(4),
                 rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9), rs.getInt(10),
                 rs.getObject(11, OffsetDateTime.class), rs.getObject(12, OffsetDateTime.class), rs.getObject(13, OffsetDateTime.class),
-                rs.getString(14));
+                rs.getString(14), rs.getObject(15, UUID.class), rs.getString(16), rs.getString(17), rs.getInt(18));
     }
 
     private <T> T customer(String customerNumber, org.springframework.jdbc.core.RowMapper<T> mapper) {

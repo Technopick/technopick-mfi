@@ -17,6 +17,7 @@ import ke.co.technopick.mfi.core.common.ConflictException;
 import ke.co.technopick.mfi.core.common.NotFoundException;
 import ke.co.technopick.mfi.core.customer.application.CustomerService;
 import ke.co.technopick.mfi.core.messaging.persistence.Outbox;
+import ke.co.technopick.mfi.core.notification.application.NotificationService;
 import ke.co.technopick.mfi.core.savings.persistence.JdbcDepositAccounts;
 import ke.co.technopick.mfi.core.tenancy.persistence.BusinessDates;
 import ke.co.technopick.mfi.core.tenancy.persistence.TenantSession;
@@ -39,7 +40,7 @@ public class TellerService {
     public record TellerTransactionView(UUID txnId, String accountNumber, String customerNumber, Kind kind, String amount,
                                         String currency, String narrative, String status, boolean requiresApproval,
                                         String requestedBy, OffsetDateTime requestedAt, String decidedBy,
-                                        String decisionReason, UUID journalEntryId, boolean replayed) { }
+                                        String decisionReason, UUID journalEntryId, boolean replayed, String reference) { }
 
     private record Txn(UUID id, UUID accountId, Kind kind, BigDecimal amount, String currency, String branch,
                        String narrative, String status, String requestedBy, UUID sessionId) { }
@@ -52,10 +53,13 @@ public class TellerService {
     private final JournalPosting journal;
     private final Outbox outbox;
     private final TillService tills;
+    private final NotificationService notifications;
 
     public TellerService(JdbcClient jdbc, TenantSession session, BusinessDates businessDates, JdbcDepositAccounts accounts,
-                         CustomerService customers, JournalPosting journal, Outbox outbox, TillService tills) {
+                         CustomerService customers, JournalPosting journal, Outbox outbox, TillService tills,
+                         NotificationService notifications) {
         this.tills = tills;
+        this.notifications = notifications;
         this.jdbc = jdbc;
         this.session = session;
         this.businessDates = businessDates;
@@ -198,7 +202,8 @@ public class TellerService {
                     rs.getString("currency"), rs.getString("narrative"), rs.getString("status"),
                     rs.getBoolean("requires_approval"), rs.getString("requested_by"),
                     rs.getObject("requested_at", OffsetDateTime.class), rs.getString("decided_by"),
-                    rs.getString("decision_reason"), rs.getObject("journal_entry_id", UUID.class), replayed))
+                    rs.getString("decision_reason"), rs.getObject("journal_entry_id", UUID.class), replayed,
+                    NotificationService.reference(rs.getObject("txn_id", UUID.class))))
             .optional().orElseThrow(() -> new NotFoundException("teller transaction not found"));
     }
 
@@ -235,6 +240,7 @@ public class TellerService {
                         .formatted(txnId, account.accountId(), amount.amount().toPlainString(),
                                 account.currency().getCurrencyCode()),
                 "teller:" + txnId);
+        notifications.tellerCash(txnId, account.accountId(), kind == Kind.DEPOSIT, amount.amount(), actor);
         return entryId;
     }
 

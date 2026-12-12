@@ -35,7 +35,7 @@ public class NotificationService {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
-    private record Settings(String signature, String ussdCode, int reminderHour, ZoneId zone) { }
+    private record Settings(String signature, String ussdCode, int reminderHour, ZoneId zone, boolean tellerAlerts) { }
 
     private record Member(String msisdn, String status, String language, boolean paymentAlerts, boolean reminders) { }
 
@@ -71,6 +71,49 @@ public class NotificationService {
             }
             queue(t.customerId(), accountId != null ? "PAYMENT_SAVINGS" : "PAYMENT_LOAN", p, "pay:" + receipt, null, "provider:mpesa");
         });
+    }
+
+    /**
+     * A teller cash deposit or withdrawal just posted to a member's account (ADR-0061). Called inside the
+     * posting transaction, after the journal entry, so the balance shown includes it. Withdrawals are
+     * security alerts (always sent); deposits respect the member's payment-alert choice.
+     */
+    public void tellerCash(UUID txnId, UUID accountId, boolean deposit, BigDecimal amount, String actor) {
+        safely("teller transaction " + txnId, () -> {
+            Settings s = settings();
+            if (s == null || !s.tellerAlerts()) {
+                return;
+            }
+            record Target(UUID customerId, String number, String branch, BigDecimal balance) { }
+            Target t = jdbc.sql("""
+                    SELECT a.customer_id, a.account_number, b.name,
+                           COALESCE((SELECT sum(CASE WHEN l.side = 'C' THEN l.amount ELSE -l.amount END)
+                                       FROM ledger.journal_line l
+                                      WHERE l.tenant_id = a.tenant_id AND l.subledger_account_id = a.account_id), 0)
+                      FROM savings.deposit_account a
+                      JOIN tenancy.branch b ON b.tenant_id = a.tenant_id AND b.branch_code = a.branch_code
+                     WHERE a.account_id = :id
+                    """).param("id", accountId)
+                .query((rs, i) -> new Target(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getBigDecimal(4)))
+                .optional().orElse(null);
+            if (t == null || t.customerId() == null) {
+                return;
+            }
+            String branch = t.branch().replaceAll("[^ -~]", "").strip();
+            Map<String, String> p = new HashMap<>();
+            p.put("amount", money(amount));
+            p.put("account", mask(t.number()));
+            p.put("branch", branch.length() > 30 ? branch.substring(0, 30) : branch);
+            p.put("time", OffsetDateTime.now(s.zone()).format(TIME));
+            p.put("ref", reference(txnId));
+            p.put("balance", money(t.balance()));
+            queue(t.customerId(), deposit ? "TELLER_DEPOSIT" : "TELLER_WITHDRAWAL", p, "teller:" + txnId, null, actor);
+        });
+    }
+
+    /** The short reference printed on the member's SMS and on the teller's screen for a teller transaction. */
+    public static String reference(UUID txnId) {
+        return "T" + txnId.toString().replace("-", "").substring(0, 9).toUpperCase(Locale.ROOT);
     }
 
     /**
@@ -217,10 +260,11 @@ public class NotificationService {
     /** Settings if SMS is switched on for the bound tenant, else null. */
     private Settings settings() {
         return jdbc.sql("""
-                SELECT s.signature, s.ussd_code, s.reminder_hour, t.time_zone FROM notify.sms_settings s
+                SELECT s.signature, s.ussd_code, s.reminder_hour, t.time_zone, s.teller_alerts FROM notify.sms_settings s
                   JOIN tenancy.tenant t ON t.tenant_id = s.tenant_id WHERE s.enabled
                 """)
-            .query((rs, i) -> new Settings(rs.getString(1), rs.getString(2), rs.getInt(3), ZoneId.of(rs.getString(4))))
+            .query((rs, i) -> new Settings(rs.getString(1), rs.getString(2), rs.getInt(3), ZoneId.of(rs.getString(4)),
+                    rs.getBoolean(5)))
             .optional().orElse(null);
     }
 
