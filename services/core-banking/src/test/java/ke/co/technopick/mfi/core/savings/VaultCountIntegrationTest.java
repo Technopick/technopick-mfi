@@ -6,11 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
+import java.util.List;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -204,5 +206,46 @@ class VaultCountIntegrationTest {
         mvc.perform(get(S + "/vault-counts?branchCode=NBO01").with(MANAGER)).andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(3)).andExpect(jsonPath("$[0].status").value("REJECTED"))
             .andExpect(jsonPath("$[2].lines[0].denomination").value("1000"));
+
+        limitsAndCountFrequency();
+    }
+
+    /** Increment 67 (ADR-0067): a vault limit flags excess cash; vault counts fall due on a set frequency. */
+    void limitsAndCountFrequency() throws Exception {
+        String put = "{\"everyDays\":%d%s}";
+        mvc.perform(get(S + "/vault-count-policy").with(TELLER)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.everyDays").value(7)).andExpect(jsonPath("$.defaults").value(true));
+        mvc.perform(put(S + "/vault-count-policy").with(MANAGER).contentType(MediaType.APPLICATION_JSON).content(put.formatted(1, "")))
+            .andExpect(status().isForbidden());
+        mvc.perform(put(S + "/vault-count-policy").with(SUP).contentType(MediaType.APPLICATION_JSON).content(put.formatted(0, "")))
+            .andExpect(status().isBadRequest());
+        mvc.perform(put(S + "/vault-count-policy").with(SUP).contentType(MediaType.APPLICATION_JSON)
+                .content(put.formatted(1, ",\"trackFrom\":\"2026-12-30\""))).andExpect(status().isBadRequest());
+        mvc.perform(put(S + "/vault-count-policy").with(SUP).contentType(MediaType.APPLICATION_JSON)
+                .content(put.formatted(1, ",\"trackFrom\":\"2026-11-28\""))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.everyDays").value(1)).andExpect(jsonPath("$.setBy").value("user:sup-1"))
+            .andExpect(jsonPath("$.defaults").value(false));
+
+        String vaults = mvc.perform(get(S + "/vaults").with(TELLER)).andExpect(status().isOk()).andReturn().getResponse()
+            .getContentAsString();
+        assertEquals(List.of("2026-11-29"), JsonPath.read(vaults, "$[?(@.branchCode == 'NBO01')].countDueBy"));
+        assertEquals(List.of(0), JsonPath.read(vaults, "$[?(@.branchCode == 'NBO01')].countOverdueDays"));
+        BigDecimal cash = new BigDecimal(JsonPath.<List<String>>read(vaults, "$[?(@.branchCode == 'NBO01')].cashHeld").get(0));
+
+        String limit = "{\"maxCash\":\"%s\"}";
+        mvc.perform(put(S + "/vaults/NBO01/limit").with(MANAGER).contentType(MediaType.APPLICATION_JSON).content(limit.formatted("1000")))
+            .andExpect(status().isForbidden());
+        mvc.perform(put(S + "/vaults/NBO01/limit").with(SUP).contentType(MediaType.APPLICATION_JSON).content(limit.formatted("0")))
+            .andExpect(status().isBadRequest());
+        mvc.perform(put(S + "/vaults/NOPE1/limit").with(SUP).contentType(MediaType.APPLICATION_JSON).content(limit.formatted("1000")))
+            .andExpect(status().isNotFound());
+        mvc.perform(put(S + "/vaults/NBO01/limit").with(SUP).contentType(MediaType.APPLICATION_JSON)
+                .content(limit.formatted(cash.add(BigDecimal.ONE).toPlainString()))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.overLimitBy").doesNotExist()).andExpect(jsonPath("$.limitSetBy").value("user:sup-1"));
+        mvc.perform(put(S + "/vaults/NBO01/limit").with(SUP).contentType(MediaType.APPLICATION_JSON).content(limit.formatted("1000")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.maxCash").value("1000.00"))
+            .andExpect(jsonPath("$.overLimitBy").value(cash.subtract(new BigDecimal("1000")).setScale(2).toPlainString()));
+        // Cash is still returned to an over-limit vault: the limit flags, it never refuses.
+        assertEquals(1, owner().queryForObject("SELECT count(*) FROM savings.vault_limit WHERE tenant_id = ?::uuid", Integer.class, T));
     }
 }

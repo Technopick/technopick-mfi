@@ -8,17 +8,21 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import ke.co.technopick.mfi.core.identity.api.CurrentCaller;
 import ke.co.technopick.mfi.core.savings.application.TillService.CountLine;
 import ke.co.technopick.mfi.core.savings.application.VaultCountService;
+import ke.co.technopick.mfi.core.savings.application.VaultCountService.VaultCountPolicyView;
 import ke.co.technopick.mfi.core.savings.application.VaultCountService.VaultCountView;
 import ke.co.technopick.mfi.core.savings.application.VaultCountService.VaultView;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -41,6 +45,11 @@ public class VaultCountController {
 
     public record VaultCountDecision(@Size(max = 300) String reason) { }
 
+    public record VaultLimitRequest(@Pattern(regexp = "[A-Z]{3}") String currency,
+                                    @NotBlank @Pattern(regexp = "^\\d{1,15}(\\.\\d{1,2})?$") String maxCash) { }
+
+    public record VaultCountPolicyRequest(@NotNull @Min(1) @Max(31) Integer everyDays, LocalDate trackFrom) { }
+
     private final VaultCountService service;
     private final CurrentCaller caller;
 
@@ -53,6 +62,24 @@ public class VaultCountController {
     @PreAuthorize("hasAnyRole('TELLER', 'BRANCH_MANAGER', 'SUPERVISOR')")
     public List<VaultView> vaults() {
         return service.vaults(caller.tenantId());
+    }
+
+    @PutMapping(path = "/vaults/{branchCode}/limit", consumes = "application/json")
+    @PreAuthorize("hasRole('SUPERVISOR')")
+    public VaultView setLimit(@PathVariable @Size(max = 16) String branchCode, @Valid @RequestBody VaultLimitRequest r) {
+        return service.setLimit(caller.tenantId(), branchCode, r.currency(), new BigDecimal(r.maxCash()), caller.actor());
+    }
+
+    @GetMapping("/vault-count-policy")
+    @PreAuthorize("hasAnyRole('TELLER', 'BRANCH_MANAGER', 'SUPERVISOR', 'OPERATIONS')")
+    public VaultCountPolicyView policy() {
+        return service.policy(caller.tenantId());
+    }
+
+    @PutMapping(path = "/vault-count-policy", consumes = "application/json")
+    @PreAuthorize("hasRole('SUPERVISOR')")
+    public VaultCountPolicyView savePolicy(@Valid @RequestBody VaultCountPolicyRequest r) {
+        return service.savePolicy(caller.tenantId(), r.everyDays(), r.trackFrom(), caller.actor());
     }
 
     @GetMapping("/vault-counts")

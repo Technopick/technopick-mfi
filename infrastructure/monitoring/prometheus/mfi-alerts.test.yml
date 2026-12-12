@@ -308,3 +308,37 @@ tests:
             exp_annotations:
               summary: "SACCO-A: 2 M-Pesa statement day(s) not signed off within the grace period"
               runbook: docs/operations/runbooks/monitoring.md#mfimpesastatementoverdue
+
+  # Cash: tills and vaults over their limits warn after 30 minutes; an overdue vault count after an hour.
+  - interval: 1m
+    input_series:
+      - series: 'mfi_tills_over_limit{job="mfi-core",instance="core-1",tenant="SACCO-A"}'
+        values: '0x10 1x40'
+      - series: 'mfi_vaults_over_limit{job="mfi-core",instance="core-1",tenant="SACCO-A"}'
+        values: '1x20 0x30'
+      - series: 'mfi_vault_counts_overdue{job="mfi-core",instance="core-1",tenant="SACCO-B"}'
+        values: '2x80'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: MfiTillOverLimit
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: MfiTillOverLimit
+        exp_alerts:
+          - exp_labels: {severity: warning, tenant: SACCO-A}
+            exp_annotations:
+              summary: "SACCO-A: 1 till(s) hold more cash than their limit"
+              runbook: docs/operations/runbooks/monitoring.md#mfitilloverlimit
+      - eval_time: 45m
+        alertname: MfiVaultOverLimit
+        exp_alerts: []
+      - eval_time: 55m
+        alertname: MfiVaultCountOverdue
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: MfiVaultCountOverdue
+        exp_alerts:
+          - exp_labels: {severity: warning, tenant: SACCO-B}
+            exp_annotations:
+              summary: "SACCO-B: 2 branch vault(s) not counted as often as required"
+              runbook: docs/operations/runbooks/monitoring.md#mfivaultcountoverdue

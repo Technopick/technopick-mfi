@@ -44,6 +44,8 @@ Rules: `infrastructure/monitoring/prometheus/mfi-alerts.yml` (unit-tested in CI 
 | `mfi_sms_overdue`, `mfi_sms_failed_24h` | SMS overdue by 15 minutes; SMS failed in the last day |
 | `mfi_b2c_outcome_unknown` | M-Pesa loan payouts with no outcome after 15 minutes |
 | `mfi_mpesa_statement_days_overdue` | M-Pesa statement days past the grace period with no signed-off statement (ADR-0066) |
+| `mfi_tills_over_limit`, `mfi_vaults_over_limit` | tills and branch vaults holding more cash than their limit (ADR-0054, ADR-0067) |
+| `mfi_vault_counts_overdue` | branch vaults whose confirmed count is older than the required frequency (ADR-0067) |
 | `mfi_audit_chain_broken`, `mfi_audit_chain_links` | 1 when a tenant's audit chain does not verify; its length |
 | `mfi_ops_snapshot_last_success_seconds` | when the figures were last read (no tenant label) |
 | `mfi_backup_last_success_timestamp_seconds` | from `mfi-backup.sh` via node_exporter (label `database`) |
@@ -89,6 +91,21 @@ statement has not been uploaded or not signed off. The M-Pesa statements page li
 "Days not signed off". Finance downloads the day's statement from the M-Pesa portal and uploads it; a
 second person signs it off once its exceptions are resolved. A day that will never have a statement
 (the account was not yet in use) is excluded by setting "track from" on that page.
+
+### MfiTillOverLimit
+A till holds more cash than its limit (the insurer's cash-in-till cover) for more than 30 minutes, usually after
+large member deposits. The teller page shows the till and by how much it is over. The teller returns the excess to
+the vault (a till-to-vault transfer approved by the branch manager). Deposits are never refused because of the limit.
+
+### MfiVaultOverLimit
+A branch vault holds more cash than its limit (the safe's insurance cover). Cash returned from tills is never refused,
+so the vault can go over. The branch banks the excess (and the head office is told); the teller page shows the vault
+and the amount over. If the limit is wrong, a supervisor changes it on the teller page.
+
+### MfiVaultCountOverdue
+A branch vault has not had a confirmed count within the required frequency (every 7 closed days unless a supervisor
+set otherwise). The teller page lists the vault as overdue. A teller, branch manager or supervisor counts it note by
+note and a second person confirms (ADR-0055).
 
 ### MfiAuditChainBroken
 **Critical: possible tampering.** A tenant's audit trail no longer verifies from a given link: a row

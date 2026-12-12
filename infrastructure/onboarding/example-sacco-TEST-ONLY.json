@@ -189,13 +189,15 @@
       "branch": "HQ01",
       "cash_account": "1000-CASH-HQ01",
       "shortage_account": "5200-TELLER-SHORTAGES",
-      "overage_account": "2950-TELLER-OVERAGES"
+      "overage_account": "2950-TELLER-OVERAGES",
+      "max_cash": 3000000
     },
     {
       "branch": "NKR01",
       "cash_account": "1010-CASH-NKR01",
       "shortage_account": "5200-TELLER-SHORTAGES",
-      "overage_account": "2950-TELLER-OVERAGES"
+      "overage_account": "2950-TELLER-OVERAGES",
+      "max_cash": 1500000
     }
   ],
   "tills": [

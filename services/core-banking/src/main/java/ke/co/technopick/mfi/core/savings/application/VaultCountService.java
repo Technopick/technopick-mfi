@@ -34,7 +34,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class VaultCountService {
 
     public record VaultView(String branchCode, String currency, String cashHeld, UUID pendingCountId, LocalDate lastConfirmedDate,
-                            String lastConfirmedBy, String lastVariance) { }
+                            String lastConfirmedBy, String lastVariance, String maxCash, String overLimitBy, String limitSetBy,
+                            LocalDate countDueBy, int countOverdueDays) { }
+
+    /** How often vaults must be counted (ADR-0067). */
+    public record VaultCountPolicyView(int everyDays, LocalDate trackFrom, String setBy, OffsetDateTime setAt, boolean defaults) { }
+
+    static final int DEFAULT_COUNT_EVERY_DAYS = 7;
 
     public record VaultCountView(UUID countId, String branchCode, String currency, LocalDate businessDate, String countedAmount,
                                  String expectedAmount, String variance, String status, String countedBy, OffsetDateTime countedAt,
@@ -63,16 +69,81 @@ public class VaultCountService {
                 SELECT b.branch_code, b.currency, savings.vault_cash(b.tenant_id, b.branch_code, b.currency) AS cash,
                        (SELECT count_id FROM savings.vault_count p WHERE p.branch_code = b.branch_code AND p.currency = b.currency
                            AND p.status = 'PENDING') AS pending,
-                       c.business_date, c.decided_by, c.variance
+                       c.business_date, c.decided_by, c.variance, l.max_cash, l.updated_by, d.due_by, COALESCE(d.overdue_days, 0)
                   FROM savings.branch_cash_account b
                   LEFT JOIN LATERAL (SELECT business_date, decided_by, variance FROM savings.vault_count v
                                       WHERE v.branch_code = b.branch_code AND v.currency = b.currency AND v.status = 'CONFIRMED'
                                       ORDER BY v.decided_at DESC LIMIT 1) c ON true
+                  LEFT JOIN savings.vault_limit l ON l.tenant_id = b.tenant_id AND l.branch_code = b.branch_code AND l.currency = b.currency
+                  LEFT JOIN savings.vault_count_due(tenancy.current_tenant()) d ON d.branch_code = b.branch_code AND d.currency = b.currency
                  ORDER BY b.branch_code, b.currency
                 """)
-            .query((rs, i) -> new VaultView(rs.getString(1), rs.getString(2), plain(rs.getBigDecimal(3)), rs.getObject(4, UUID.class),
-                    rs.getObject(5, LocalDate.class), rs.getString(6), rs.getBigDecimal(7) == null ? null : plain(rs.getBigDecimal(7))))
+            .query((rs, i) -> {
+                BigDecimal cash = rs.getBigDecimal(3);
+                BigDecimal max = rs.getBigDecimal(8);
+                return new VaultView(rs.getString(1), rs.getString(2), plain(cash), rs.getObject(4, UUID.class),
+                        rs.getObject(5, LocalDate.class), rs.getString(6), rs.getBigDecimal(7) == null ? null : plain(rs.getBigDecimal(7)),
+                        max == null ? null : plain(max), max != null && cash.compareTo(max) > 0 ? plain(cash.subtract(max)) : null,
+                        rs.getString(9), rs.getObject(10, LocalDate.class), rs.getInt(11));
+            })
             .list();
+    }
+
+    /** A supervisor sets the most cash a branch vault should hold; more is flagged and alerted, never refused (ADR-0067). */
+    @Transactional
+    public VaultView setLimit(UUID tenantId, String branchCode, String currencyCode, BigDecimal maxCash, String actor) {
+        session.bind(tenantId);
+        String branch = branchCode.strip();
+        String currency = jdbc.sql("""
+                SELECT currency FROM savings.branch_cash_account WHERE branch_code = :b AND (:c = '' OR currency = :c)
+                 ORDER BY currency LIMIT 1
+                """).param("b", branch).param("c", currencyCode == null ? "" : currencyCode.strip())
+            .query(String.class).optional()
+            .orElseThrow(() -> new NotFoundException("no vault for branch " + branch));
+        Currency ccy = Currency.getInstance(currency);
+        if (maxCash == null || maxCash.signum() <= 0 || maxCash.stripTrailingZeros().scale() > ccy.getDefaultFractionDigits()) {
+            throw new IllegalArgumentException("the limit must be more than zero with at most " + ccy.getDefaultFractionDigits()
+                    + " decimals");
+        }
+        jdbc.sql("""
+                INSERT INTO savings.vault_limit (tenant_id, branch_code, currency, max_cash, updated_by)
+                VALUES (tenancy.current_tenant(), :b, :c, :m, :a)
+                ON CONFLICT (tenant_id, branch_code, currency) DO UPDATE SET max_cash = EXCLUDED.max_cash, updated_by = EXCLUDED.updated_by
+                """).param("b", branch).param("c", currency).param("m", maxCash).param("a", actor).update();
+        UUID change = UUID.randomUUID();
+        outbox.record(tenantId, "VaultLimitSet", "vault_limit", branch + ":" + currency + ":" + change,
+                "{\"branchCode\":\"%s\",\"currency\":\"%s\",\"maxCash\":\"%s\"}".formatted(branch, currency, plain(maxCash)),
+                "vault-limit:" + change);
+        return vaults(tenantId).stream().filter(v -> v.branchCode().equals(branch) && v.currency().equals(currency)).findFirst()
+            .orElseThrow();
+    }
+
+    @Transactional(readOnly = true)
+    public VaultCountPolicyView policy(UUID tenantId) {
+        session.bind(tenantId);
+        return jdbc.sql("SELECT every_days, track_from, set_by, set_at FROM savings.vault_count_policy")
+            .query((rs, i) -> new VaultCountPolicyView(rs.getInt(1), rs.getObject(2, LocalDate.class), rs.getString(3),
+                    rs.getObject(4, OffsetDateTime.class), false))
+            .optional().orElse(new VaultCountPolicyView(DEFAULT_COUNT_EVERY_DAYS, null, null, null, true));
+    }
+
+    /** A supervisor sets how often every vault must be counted, and from when this is tracked. */
+    @Transactional
+    public VaultCountPolicyView savePolicy(UUID tenantId, int everyDays, LocalDate trackFrom, String actor) {
+        session.bind(tenantId);
+        if (everyDays < 1 || everyDays > 31) {
+            throw new IllegalArgumentException("vaults are counted every 1 to 31 closed days");
+        }
+        if (trackFrom != null && trackFrom.isAfter(businessDates.current())) {
+            throw new IllegalArgumentException("tracking cannot start after the business date " + businessDates.current());
+        }
+        jdbc.sql("""
+                INSERT INTO savings.vault_count_policy (tenant_id, every_days, track_from, set_by)
+                VALUES (tenancy.current_tenant(), :d, :f, :a)
+                ON CONFLICT (tenant_id) DO UPDATE SET every_days = EXCLUDED.every_days, track_from = EXCLUDED.track_from,
+                                                      set_by = EXCLUDED.set_by, set_at = clock_timestamp()
+                """).param("d", everyDays).param("f", trackFrom).param("a", actor).update();
+        return policy(tenantId);
     }
 
     @Transactional(readOnly = true)
