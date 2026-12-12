@@ -60,8 +60,16 @@ public class PrudentialReturnService {
                                          boolean interestSuspensionEnabled, String interestSuspenseAccount, boolean regulationDefaults,
                                          String updatedBy, OffsetDateTime updatedAt) { }
 
+    /** A ceiling (Reg 48): the ratio, the limit and the excess over it (negative when within), as Form 5 shows them. */
+    public record LimitCheck(String code, String label, String numerator, String denominator, String valuePct, String limitPct,
+                             String excessPct, Boolean withinLimit) { }
+
+    /** Form 5 (Reg 51): investments and non-earning assets against the Reg 48 limits. */
+    public record Investments(List<ReturnLine> lines, String coreCapital, String totalAssets, String totalDeposits,
+                              String nonEarningAssets, String financialInvestments, String landAndBuildings, List<LimitCheck> checks) { }
+
     public record PrudentialReturn(LocalDate asOf, String currency, boolean periodClosed, PrudentialSettingsView settings,
-                                   CapitalAdequacy capital, Liquidity liquidity, RiskClassification classification,
+                                   CapitalAdequacy capital, Liquidity liquidity, RiskClassification classification, Investments investments,
                                    List<AccountAmount> unmappedBalanceSheetAccounts, List<String> notes) { }
 
     public record ClassifiedLoan(String loanNumber, String branchCode, int daysPastDue, String loanClass,
@@ -292,8 +300,37 @@ public class PrudentialReturnService {
         if (!periodClosed) {
             notes.add("The accounting period containing " + d + " is still open: figures can change until finance closes it.");
         }
+        // ---- investments (Form 5, Reg 51) against the Reg 48 limits
+        record Limits(BigDecimal landBuildings, BigDecimal nonEarning, BigDecimal investCore, BigDecimal investDeposits) { }
+        Limits lim = jdbc.sql("""
+                SELECT max_land_buildings_pct, max_non_earning_pct, max_investments_core_pct, max_investments_deposit_pct
+                  FROM ledger.prudential_settings
+                """).query((rs, i) -> new Limits(rs.getBigDecimal(1), rs.getBigDecimal(2), rs.getBigDecimal(3), rs.getBigDecimal(4)))
+            .optional().orElse(new Limits(new BigDecimal("5.00"), new BigDecimal("10.00"), new BigDecimal("40.00"), new BigDecimal("5.00")));
+        BigDecimal land = t.apply("LAND_AND_BUILDINGS");
+        BigDecimal nonEarning = land.add(t.apply("OTHER_NON_EARNING_ASSETS"));
+        BigDecimal invest = t.apply("FINANCIAL_INVESTMENTS");
+        Investments investments = new Investments(List.of(rl.apply("LAND_AND_BUILDINGS"), rl.apply("OTHER_NON_EARNING_ASSETS"),
+                rl.apply("FINANCIAL_INVESTMENTS")), m(core), m(totalAssets), m(deposits), m(nonEarning), m(invest), m(land), List.of(
+            limit("LAND_TO_ASSETS", "Land and buildings to total assets (Reg 48(1); Form 5 2.0)", land, totalAssets, lim.landBuildings()),
+            limit("NON_EARNING_TO_ASSETS", "Non-earning assets to total assets (Reg 48(1))", nonEarning, totalAssets, lim.nonEarning()),
+            limit("INVESTMENTS_TO_CORE", "Financial investments to core capital (Reg 48(4); Form 5 3.0)", invest, core, lim.investCore()),
+            limit("INVESTMENTS_TO_DEPOSITS", "Financial investments to total deposit liabilities (Reg 48(4); Form 5 4.0)", invest, deposits,
+                    lim.investDeposits())));
+        investments.checks().stream().filter(c -> Boolean.FALSE.equals(c.withinLimit()))
+            .forEach(c -> notes.add(c.label() + " is " + c.valuePct() + "%, above the " + c.limitPct() + "% limit."));
+
         return new PrudentialReturn(d, currency, periodClosed, settingsService.view(stored), capital, liquidity, classification,
-                unmapped, notes);
+                investments, unmapped, notes);
+    }
+
+    private static LimitCheck limit(String code, String label, BigDecimal numerator, BigDecimal denominator, BigDecimal limitPct) {
+        BigDecimal value = PrudentialRules.percent(numerator, denominator);
+        BigDecimal excess = value == null ? null : value.subtract(limitPct);
+        // nothing held is within any limit, even with a zero denominator
+        Boolean within = value == null ? (numerator.signum() == 0 ? Boolean.TRUE : null) : excess.signum() <= 0;
+        return new LimitCheck(code, label, m(numerator), m(denominator), pct(value), limitPct.setScale(2, RoundingMode.HALF_UP).toPlainString(),
+                excess == null ? null : excess.toPlainString(), within);
     }
 
     private static String band(LoanClass c, Settings s) {
