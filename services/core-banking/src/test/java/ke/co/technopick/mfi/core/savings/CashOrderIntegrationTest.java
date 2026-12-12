@@ -197,7 +197,34 @@ class CashOrderIntegrationTest {
                 "$.status"));
         mvc.perform(get(S + "/cash-orders?openOnly=true").with(SUP)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get(S + "/cash-orders").with(as("teller-1", "TELLER"))).andExpect(status().isForbidden());
-        mvc.perform(post("/api/v1/end-of-day/run").with(OPS)).andExpect(status().isOk())
-            .andExpect(jsonPath("$.reconciliationDifferences").value(0));
+
+        // Cash left in transit too long is overdue (1 day allowed here); a shortage on arrival goes to the shortage account.
+        mvc.perform(put(S + "/cash-order-settings").with(FIN).contentType(MediaType.APPLICATION_JSON)
+                .content(settings.replace("}", ",\"maxTransitDays\":1}"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.maxTransitDays").value(1));
+        String o4 = JsonPath.read(send(MANAGER, "/cash-orders", order("o-6", "TO_BANK", "2000"), 200), "$.orderId");
+        send(OPS, "/cash-orders/" + o4 + "/approve", null, 200);
+        send(MANAGER, "/cash-orders/" + o4 + "/dispatch", "{\"reference\":\"SEAL-0002\"}", 200);
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post("/api/v1/end-of-day/run").with(OPS)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reconciliationDifferences").value(0));
+        }
+        mvc.perform(get(S + "/cash-order-settings").with(SUP)).andExpect(status().isOk()).andExpect(jsonPath("$.overdue").value(1));
+        mvc.perform(get(S + "/cash-orders?openOnly=true").with(SUP)).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].overdue").value(true)).andExpect(jsonPath("$[0].daysInTransit").value(2));
+        assertEquals(0, BigDecimal.ONE.compareTo(owner().queryForObject("""
+                SELECT h.value FROM ops.health_snapshot() h JOIN tenancy.tenant t ON t.code = h.tenant_code
+                 WHERE t.tenant_id = ?::uuid AND h.metric = 'cash_orders_in_transit_overdue'
+                """, BigDecimal.class, T)));
+        BigDecimal shortages = debit("5200-TELLER-SHORTAGES");
+        send(FIN, "/cash-orders/" + o4 + "/receive", "{\"reference\":\"SLIP-5678\",\"receivedAmount\":\"1950\"}", 400);
+        String counted = send(FIN, "/cash-orders/" + o4 + "/receive",
+                "{\"reference\":\"SLIP-5678\",\"receivedAmount\":\"1950\",\"differenceReason\":\"Bank counted one KES 50 note short\"}", 200);
+        assertEquals("1950.00", JsonPath.read(counted, "$.receivedAmount"));
+        assertEquals(0, new BigDecimal("6950.00").compareTo(debit("1050-BANK-TEST")));
+        assertEquals(0, shortages.add(new BigDecimal("50")).compareTo(debit("5200-TELLER-SHORTAGES")));
+        assertEquals(0, debit("1190-CASH-IN-TRANSIT").signum());
+        reconciled();
+        mvc.perform(get(S + "/cash-order-settings").with(SUP)).andExpect(jsonPath("$.overdue").value(0));
     }
 }

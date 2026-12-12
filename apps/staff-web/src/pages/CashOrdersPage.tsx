@@ -30,8 +30,12 @@ export function CashOrdersPage() {
 
   const [cit, setCit] = useState<string | null>(null);
   const [bank, setBank] = useState<string | null>(null);
+  const [days, setDays] = useState<string | null>(null);
   const citValue = cit ?? settings.data?.cashInTransitAccount ?? "";
   const bankValue = bank ?? settings.data?.bankAccount ?? "";
+  const daysValue = days ?? String(settings.data?.maxTransitDays ?? 2);
+  const [counted, setCounted] = useState<Record<string, string>>({});
+  const [why, setWhy] = useState<Record<string, string>>({});
 
   const [key, setKey] = useState(newIdempotencyKey);
   const [branch, setBranch] = useState("");
@@ -49,10 +53,11 @@ export function CashOrdersPage() {
   async function saveSettings(e: FormEvent) {
     e.preventDefault();
     const r = await action.run(() => api.put<Settings>(`${BASE}/cash-order-settings`,
-      { cashInTransitAccount: citValue.trim(), bankAccount: bankValue.trim() }));
+      { cashInTransitAccount: citValue.trim(), bankAccount: bankValue.trim(), maxTransitDays: Number(daysValue) }));
     if (r) {
       setCit(null);
       setBank(null);
+      setDays(null);
       done("Cash order accounts saved.");
     }
   }
@@ -70,7 +75,12 @@ export function CashOrdersPage() {
   }
 
   async function step(o: Order, kind: "approve" | "reject" | "cancel" | "dispatch" | "receive") {
-    const body = kind === "dispatch" || kind === "receive" ? { reference: note(o.orderId) } : { reason: note(o.orderId) || undefined };
+    const id = o.orderId ?? "";
+    const amountCounted = (counted[id] ?? "").trim();
+    const differs = kind === "receive" && amountCounted !== "" && Number(amountCounted) !== Number(o.amount);
+    const body = kind === "receive"
+      ? { reference: note(o.orderId), ...(differs ? { receivedAmount: amountCounted, differenceReason: (why[id] ?? "").trim() } : {}) }
+      : kind === "dispatch" ? { reference: note(o.orderId) } : { reason: note(o.orderId) || undefined };
     const r = await action.run(() => api.post<Order>(`${BASE}/cash-orders/${o.orderId}/${kind}`, body));
     if (r) {
       setNote(o.orderId, "");
@@ -79,7 +89,9 @@ export function CashOrdersPage() {
         reject: "Cash order rejected.",
         cancel: "Cash order cancelled.",
         dispatch: `${r.amount} dispatched into cash in transit (${r.dispatchReference}).`,
-        receive: `${r.amount} received (${r.receiveReference}); the order is complete.`,
+        receive: r.differenceReason
+          ? `${r.receivedAmount} of ${r.amount} received (${r.receiveReference}); the difference went to the branch's shortage or overage account.`
+          : `${r.amount} received (${r.receiveReference}); the order is complete.`,
       }[kind]);
     }
   }
@@ -117,10 +129,19 @@ export function CashOrdersPage() {
     }
     if (o.status === "DISPATCHED") {
       if (o.dispatchedBy === me) return <span className="muted small">You dispatched it; someone else confirms it arrived.</span>;
+      const id = o.orderId ?? "";
+      const amountCounted = counted[id] ?? o.amount ?? "";
+      const differs = amountCounted.trim() !== "" && Number(amountCounted) !== Number(o.amount);
+      const countOk = /^\d{1,13}(\.\d{1,2})?$/.test(amountCounted.trim()) && Number(amountCounted) > 0;
       return (
         <span className="row-actions">
           {field("Reference", o.direction === "TO_BANK" ? "bank deposit slip" : "vault receipt")}
-          <button type="button" disabled={action.busy || note(o.orderId).length < 3} onClick={() => void step(o, "receive")}>Confirm received</button>
+          <input aria-label={`Amount counted for ${o.branchCode} ${o.direction}`} inputMode="decimal" value={amountCounted}
+            onChange={(e) => setCounted({ ...counted, [id]: e.target.value })} />
+          {differs && <input aria-label={`Reason for the difference for ${o.branchCode} ${o.direction}`} placeholder="why the amount differs"
+            value={why[id] ?? ""} onChange={(e) => setWhy({ ...why, [id]: e.target.value })} />}
+          <button type="button" disabled={action.busy || note(o.orderId).length < 3 || !countOk
+            || (differs && (why[id] ?? "").trim().length < 10)} onClick={() => void step(o, "receive")}>Confirm received</button>
         </span>
       );
     }
@@ -137,12 +158,14 @@ export function CashOrdersPage() {
           <td>{o.branchCode}<div className="muted small">vault <Money amount={o.vaultCash} currency={o.currency} /></div></td>
           <td>{DIRECTION[o.direction ?? ""]}<div className="muted small">{o.reason}</div></td>
           <td className="num"><Money amount={o.amount} currency={o.currency} /></td>
-          <td><Status value={o.status ?? ""} /></td>
+          <td><Status value={o.status ?? ""} />
+            {o.overdue && <div className="warning small">overdue: {o.daysInTransit} days in transit</div>}</td>
           <td className="small">{o.requestedBy}, {when(o.requestedAt)}</td>
           <td className="small">
             {o.decidedBy && <div>{o.status === "REJECTED" ? "rejected" : "approved"} by {o.decidedBy}{o.decisionReason ? `: ${o.decisionReason}` : ""}</div>}
             {o.dispatchedBy && <div>dispatched by {o.dispatchedBy} on {o.dispatchDate} ({o.dispatchReference})</div>}
-            {o.receivedBy && <div>received by {o.receivedBy} on {o.receiveDate} ({o.receiveReference})</div>}
+            {o.receivedBy && <div>received by {o.receivedBy} on {o.receiveDate} ({o.receiveReference})
+              {o.differenceReason && <>: <Money amount={o.receivedAmount} currency={o.currency} /> counted - {o.differenceReason}</>}</div>}
             {o.cancelledBy && <div>cancelled by {o.cancelledBy}: {o.cancelReason}</div>}
           </td>
           {withActions && <td>{actions(o)}</td>}
@@ -164,12 +187,19 @@ export function CashOrdersPage() {
           <form className="form" onSubmit={(e) => void saveSettings(e)}>
             <label>Cash-in-transit account<input value={citValue} onChange={(e) => setCit(e.target.value)} maxLength={40} /></label>
             <label>Bank account<input value={bankValue} onChange={(e) => setBank(e.target.value)} maxLength={40} /></label>
-            <div className="actions"><button type="submit" disabled={action.busy || !citValue.trim() || !bankValue.trim()}>Save accounts</button></div>
+            <label>Days cash may stay in transit<input type="number" min={1} max={30} value={daysValue}
+              onChange={(e) => setDays(e.target.value)} /></label>
+            <div className="actions"><button type="submit" disabled={action.busy || !citValue.trim() || !bankValue.trim()
+              || !(Number(daysValue) >= 1 && Number(daysValue) <= 30)}>Save accounts</button></div>
           </form>
         ) : settings.data?.configured ? (
           <p>Cash in transit {settings.data.cashInTransitAccount}; bank {settings.data.bankAccount}.</p>
         ) : <p className="warning">Finance has not set the cash-in-transit and bank accounts yet.</p>}
-        {settings.data && <p className="small">In transit now: <Money amount={settings.data.inTransit} /></p>}
+        {settings.data && <p className="small">In transit now: <Money amount={settings.data.inTransit} />
+          {settings.data.configured && ` (allowed ${settings.data.maxTransitDays} days)`}</p>}
+        {Number(settings.data?.overdue ?? 0) > 0 && (
+          <p className="warning">{settings.data?.overdue} cash order(s) in transit longer than allowed: call the branch and the carrier.</p>
+        )}
       </Section>
       {canAsk && settings.data?.configured && (
         <Section title="Ask for a cash order">

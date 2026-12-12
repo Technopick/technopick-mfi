@@ -789,8 +789,36 @@ describe("screens", () => {
     await userEvent.type(screen.getByLabelText("Bank account"), "1050-BANK");
     await userEvent.click(screen.getByRole("button", { name: "Save accounts" }));
     expect((await screen.findByRole("status")).textContent).toContain("Cash order accounts saved.");
-    expect(fin.calls.find((c) => c.method === "PUT")?.body).toEqual({ cashInTransitAccount: "1190-CASH-IN-TRANSIT", bankAccount: "1050-BANK" });
+    expect(fin.calls.find((c) => c.method === "PUT")?.body).toEqual({ cashInTransitAccount: "1190-CASH-IN-TRANSIT", bankAccount: "1050-BANK",
+      maxTransitDays: 2 });
     expect(screen.queryByRole("button", { name: "Ask for cash order" })).toBeNull();
+  });
+
+  it("flags cash in transit too long and records a shortage counted on arrival", async () => {
+    const inTransit = { orderId: "o-9", branchCode: "NBO01", currency: "KES", direction: "TO_BANK", amount: "2000.00",
+      reason: "Vault above its insured limit", status: "DISPATCHED", requestedBy: "user:bm-1", requestedAt: "2026-11-27T08:00:00Z",
+      dispatchedBy: "user:bm-1", dispatchDate: "2026-11-27", dispatchReference: "SEAL-0002", vaultCash: "80000.00", overdue: true,
+      daysInTransit: 2 };
+    const { api, calls } = fakeApi({
+      "GET /api/v1/savings/cash-order-settings": () => ({ cashInTransitAccount: "1190-CASH-IN-TRANSIT", bankAccount: "1050-BANK",
+        configured: true, inTransit: "2000.00", maxTransitDays: 1, overdue: 1 }),
+      "GET /api/v1/savings/cash-orders": () => [inTransit],
+      "POST /api/v1/savings/cash-orders/o-9/receive": () => ({ ...inTransit, status: "RECEIVED", receivedBy: "user:fin-1",
+        receiveReference: "SLIP-5678", receivedAmount: "1950.00", differenceReason: "Bank counted one KES 50 note short" }),
+    });
+    renderAt("/cash-orders", session("fin-1", "FINANCE"), api);
+    expect(await screen.findByText(/1 cash order\(s\) in transit longer than allowed/)).toBeTruthy();
+    expect(screen.getByText("overdue: 2 days in transit")).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("Reference for NBO01 TO_BANK"), "SLIP-5678");
+    await userEvent.clear(screen.getByLabelText("Amount counted for NBO01 TO_BANK"));
+    await userEvent.type(screen.getByLabelText("Amount counted for NBO01 TO_BANK"), "1950");
+    const confirm = screen.getByRole("button", { name: "Confirm received" }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText("Reason for the difference for NBO01 TO_BANK"), "Bank counted one KES 50 note short");
+    await userEvent.click(confirm);
+    expect((await screen.findByRole("status")).textContent).toContain("1950.00 of 2000.00 received");
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ reference: "SLIP-5678", receivedAmount: "1950",
+      differenceReason: "Bank counted one KES 50 note short" });
   });
 
   it("lets operations ask for an M-Pesa refund of loan credit, and finance record its payment", async () => {

@@ -107,6 +107,15 @@ A branch vault has not had a confirmed count within the required frequency (ever
 set otherwise). The teller page lists the vault as overdue. A teller, branch manager or supervisor counts it note by
 note and a second person confirms (ADR-0055).
 
+### MfiCashInTransitOverdue
+A cash order has been in transit (dispatched but not confirmed as received) longer than the days finance allows
+(2 by default). The Cash orders page marks it overdue with its seal or withdrawal reference. Call the branch and the
+cash-in-transit company or bank:
+- if the cash has arrived, the person who confirms it (not the dispatcher) records the receipt with the amount counted;
+  any difference needs a reason and goes to the branch's shortage or overage account (ADR-0074);
+- if it has not arrived, treat it as a possible loss: tell the branch manager and the security officer, and do not
+  record a receipt until the cash is found or the loss is settled.
+
 ### MfiAuditChainBroken
 **Critical: possible tampering.** A tenant's audit trail no longer verifies from a given link: a row
 was changed or removed outside the application. Do not change anything. Preserve the database (take

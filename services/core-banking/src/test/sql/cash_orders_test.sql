@@ -131,7 +131,7 @@ BEGIN
   -- CO5: received by someone other than the dispatcher, into the bank
   BEGIN
     UPDATE savings.cash_order SET status = 'RECEIVED', received_by = 'user:bm-1', receive_date = v_today,
-           receive_reference = 'SLIP-77', receive_entry_id = e2 WHERE order_id = o;
+           receive_reference = 'SLIP-77', receive_entry_id = e2, received_amount = 1000 WHERE order_id = o;
     RAISE EXCEPTION 'TEST FAILED CO5a: received by the dispatcher';
   EXCEPTION WHEN check_violation OR foreign_key_violation THEN NULL;
   END;
@@ -141,7 +141,7 @@ BEGIN
     (tenancy.current_tenant(), e2, 1, '1060-BANK-CO-TEST', 'D', 1000, v_ccy, v_branch),
     (tenancy.current_tenant(), e2, 2, '1190-CIT-TEST', 'C', 1000, v_ccy, v_branch);
   UPDATE savings.cash_order SET status = 'RECEIVED', received_by = 'user:fin-1', receive_date = v_today,
-         receive_reference = 'SLIP-77', receive_entry_id = e2 WHERE order_id = o;
+         receive_reference = 'SLIP-77', receive_entry_id = e2, received_amount = 1000 WHERE order_id = o;
   SET CONSTRAINTS savings.cash_order_posted, ledger.journal_entry_cash_order IMMEDIATE;
   SET CONSTRAINTS ALL DEFERRED;
   BEGIN
@@ -173,13 +173,72 @@ BEGIN
   SET CONSTRAINTS ALL DEFERRED;
   UPDATE savings.cash_order SET status = 'CANCELLED', cancelled_by = 'user:bm-1', cancel_reason = 'Only part of it is spare'
    WHERE order_id = f;
+
+  -- CD1 (V67): 500 ordered for the vault, 480 arrives: the 20 short goes to the branch's shortage account, with a reason
+  DECLARE g uuid := gen_random_uuid(); e4 uuid := gen_random_uuid(); e5 uuid := gen_random_uuid(); e6 uuid := gen_random_uuid();
+          v_short text; v_over text; v_before numeric;
+  BEGIN
+    SELECT gl_shortage, gl_overage INTO v_short, v_over FROM savings.branch_cash_account WHERE branch_code = v_branch AND currency = v_ccy;
+    IF v_short IS NULL THEN RAISE EXCEPTION 'TEST SETUP CD: the vault needs a shortage account'; END IF;
+    v_before := savings.vault_cash(tenancy.current_tenant(), v_branch, v_ccy);
+    INSERT INTO savings.cash_order (tenant_id, order_id, idempotency_key, branch_code, currency, direction, amount, reason,
+        gl_cash_in_transit, gl_bank, requested_by, business_date)
+    VALUES (tenancy.current_tenant(), g, 'co-4', v_branch, v_ccy, 'FROM_BANK', 500, 'Cash for month-end withdrawals',
+        '1190-CIT-TEST', '1060-BANK-CO-TEST', 'user:ops-1', v_today);
+    UPDATE savings.cash_order SET status = 'APPROVED', decided_by = 'user:sup-1' WHERE order_id = g;
+    INSERT INTO ledger.journal_entry (tenant_id, entry_id, idempotency_key, business_date, source, correlation_id, actor)
+    VALUES (tenancy.current_tenant(), e4, 'co-d4', v_today, 'CASH_ORDER', 'co', 'user:ops-1');
+    INSERT INTO ledger.journal_line (tenant_id, entry_id, line_no, account_code, side, amount, currency, branch_code) VALUES
+      (tenancy.current_tenant(), e4, 1, '1190-CIT-TEST', 'D', 500, v_ccy, v_branch),
+      (tenancy.current_tenant(), e4, 2, '1060-BANK-CO-TEST', 'C', 500, v_ccy, v_branch);
+    UPDATE savings.cash_order SET status = 'DISPATCHED', dispatched_by = 'user:ops-1', dispatch_date = v_today,
+           dispatch_reference = 'WDL-1', dispatch_entry_id = e4 WHERE order_id = g;
+    IF (SELECT count(*) FROM savings.cash_orders_overdue(tenancy.current_tenant())) <> 0 THEN
+      RAISE EXCEPTION 'TEST FAILED CD2a: dispatched today is not overdue';
+    END IF;
+    BEGIN
+      UPDATE savings.cash_order SET status = 'RECEIVED', received_by = 'user:bm-1', receive_date = v_today,
+             receive_reference = 'VR-1', receive_entry_id = e5, received_amount = 480 WHERE order_id = g;
+      RAISE EXCEPTION 'TEST FAILED CD1a: a difference without a reason';
+    EXCEPTION WHEN check_violation OR foreign_key_violation THEN NULL;
+    END;
+    BEGIN
+      INSERT INTO ledger.journal_entry (tenant_id, entry_id, idempotency_key, business_date, source, correlation_id, actor)
+      VALUES (tenancy.current_tenant(), e5, 'co-r5', v_today, 'CASH_ORDER', 'co', 'user:bm-1');
+      INSERT INTO ledger.journal_line (tenant_id, entry_id, line_no, account_code, side, amount, currency, branch_code) VALUES
+        (tenancy.current_tenant(), e5, 1, v_vault_gl, 'D', 480, v_ccy, v_branch),
+        (tenancy.current_tenant(), e5, 2, '1190-CIT-TEST', 'C', 480, v_ccy, v_branch);
+      UPDATE savings.cash_order SET status = 'RECEIVED', received_by = 'user:bm-1', receive_date = v_today,
+             receive_reference = 'VR-1', receive_entry_id = e5, received_amount = 480,
+             difference_reason = 'One bundle of KES 20 notes missing' WHERE order_id = g;
+      SET CONSTRAINTS savings.cash_order_posted IMMEDIATE;
+      RAISE EXCEPTION 'TEST FAILED CD1b: the shortage left in cash in transit';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM NOT LIKE 'CASH_ORDER_POSTING%' THEN RAISE; END IF;
+    END;
+    SET CONSTRAINTS ALL DEFERRED;
+    INSERT INTO ledger.journal_entry (tenant_id, entry_id, idempotency_key, business_date, source, correlation_id, actor)
+    VALUES (tenancy.current_tenant(), e6, 'co-r6', v_today, 'CASH_ORDER', 'co', 'user:bm-1');
+    INSERT INTO ledger.journal_line (tenant_id, entry_id, line_no, account_code, side, amount, currency, branch_code) VALUES
+      (tenancy.current_tenant(), e6, 1, v_vault_gl, 'D', 480, v_ccy, v_branch),
+      (tenancy.current_tenant(), e6, 2, v_short, 'D', 20, v_ccy, v_branch),
+      (tenancy.current_tenant(), e6, 3, '1190-CIT-TEST', 'C', 500, v_ccy, v_branch);
+    UPDATE savings.cash_order SET status = 'RECEIVED', received_by = 'user:bm-1', receive_date = v_today,
+           receive_reference = 'VR-1', receive_entry_id = e6, received_amount = 480,
+           difference_reason = 'One bundle of KES 20 notes missing' WHERE order_id = g;
+    SET CONSTRAINTS savings.cash_order_posted, ledger.journal_entry_cash_order IMMEDIATE;
+    SET CONSTRAINTS ALL DEFERRED;
+    IF savings.vault_cash(tenancy.current_tenant(), v_branch, v_ccy) <> v_before + 480 THEN
+      RAISE EXCEPTION 'TEST FAILED CD1c: the vault gains what arrived';
+    END IF;
+  END;
   BEGIN
     DELETE FROM savings.cash_order WHERE order_id = f;
     RAISE EXCEPTION 'TEST FAILED CO6c: an order deleted';
   EXCEPTION WHEN insufficient_privilege OR raise_exception THEN NULL;
   END;
 END $$;
-\echo PASS CO1 CO2 CO3 CO4 CO5 CO6 cash orders: settings, one open order, maker-checker, exact dispatch and receipt postings, vault never overdrawn, final once done
+\echo PASS CO1 CO2 CO3 CO4 CO5 CO6 CD1 CD2 cash orders: settings, one open order, maker-checker, exact dispatch and receipt postings, vault never overdrawn, final once done; a difference on receipt needs a reason and goes to the shortage account; nothing overdue on the day of dispatch
 ROLLBACK;
 
 BEGIN;

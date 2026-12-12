@@ -342,3 +342,20 @@ tests:
             exp_annotations:
               summary: "SACCO-B: 2 branch vault(s) not counted as often as required"
               runbook: docs/operations/runbooks/monitoring.md#mfivaultcountoverdue
+
+  # Cash orders: an order in transit past the allowed days warns after an hour (ADR-0074).
+  - interval: 1m
+    input_series:
+      - series: 'mfi_cash_orders_in_transit_overdue{job="mfi-core",instance="core-1",tenant="SACCO-A"}'
+        values: '0x10 1x80'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: MfiCashInTransitOverdue
+        exp_alerts: []
+      - eval_time: 75m
+        alertname: MfiCashInTransitOverdue
+        exp_alerts:
+          - exp_labels: {severity: warning, tenant: SACCO-A}
+            exp_annotations:
+              summary: "SACCO-A: 1 cash order(s) in transit longer than allowed"
+              runbook: docs/operations/runbooks/monitoring.md#mficashintransitoverdue

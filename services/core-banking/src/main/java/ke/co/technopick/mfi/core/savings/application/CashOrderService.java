@@ -34,16 +34,24 @@ public class CashOrderService {
     public enum CashOrderDirection { TO_BANK, FROM_BANK }
 
     public record CashOrderSettingsView(String cashInTransitAccount, String bankAccount, String updatedBy, OffsetDateTime updatedAt,
-                                        boolean configured, String inTransit) { }
+                                        boolean configured, String inTransit, int maxTransitDays, int overdue) { }
+
+    static final int DEFAULT_MAX_TRANSIT_DAYS = 2;
 
     public record CashOrderView(UUID orderId, String branchCode, String currency, String direction, String amount, String reason,
                                 String status, String requestedBy, OffsetDateTime requestedAt, LocalDate businessDate, String decidedBy,
                                 String decisionReason, String dispatchedBy, LocalDate dispatchDate, String dispatchReference,
                                 UUID dispatchEntryId, String receivedBy, LocalDate receiveDate, String receiveReference,
-                                UUID receiveEntryId, String cancelledBy, String cancelReason, String vaultCash, boolean replayed) { }
+                                UUID receiveEntryId, String cancelledBy, String cancelReason, String vaultCash, boolean replayed,
+                                String receivedAmount, String differenceReason, Integer daysInTransit, boolean overdue) { }
 
     private static final String VIEW = """
-            SELECT o.*, savings.vault_cash(o.tenant_id, o.branch_code, o.currency) AS vault_cash FROM savings.cash_order o
+            SELECT o.*, savings.vault_cash(o.tenant_id, o.branch_code, o.currency) AS vault_cash,
+                   CASE WHEN o.status = 'DISPATCHED' THEN b.current_date_ - o.dispatch_date END AS days_in_transit,
+                   o.status = 'DISPATCHED' AND b.current_date_ - o.dispatch_date > COALESCE(s.max_transit_days, 2) AS overdue
+              FROM savings.cash_order o
+              JOIN tenancy.business_date b ON b.tenant_id = o.tenant_id
+              LEFT JOIN savings.cash_order_settings s ON s.tenant_id = o.tenant_id
             """;
 
     private final JdbcClient jdbc;
@@ -67,17 +75,22 @@ public class CashOrderService {
         session.bind(tenantId);
         BigDecimal inTransit = jdbc.sql("SELECT COALESCE(sum(amount), 0) FROM savings.cash_order WHERE status = 'DISPATCHED'")
             .query(BigDecimal.class).single();
-        return jdbc.sql("SELECT gl_cash_in_transit, gl_bank, updated_by, updated_at FROM savings.cash_order_settings")
+        int overdue = jdbc.sql("SELECT count(*) FROM savings.cash_orders_overdue(tenancy.current_tenant())").query(Integer.class).single();
+        return jdbc.sql("SELECT gl_cash_in_transit, gl_bank, updated_by, updated_at, max_transit_days FROM savings.cash_order_settings")
             .query((rs, i) -> new CashOrderSettingsView(rs.getString(1), rs.getString(2), rs.getString(3),
-                    rs.getObject(4, OffsetDateTime.class), true, m(inTransit)))
-            .optional().orElse(new CashOrderSettingsView(null, null, null, null, false, m(inTransit)));
+                    rs.getObject(4, OffsetDateTime.class), true, m(inTransit), rs.getInt(5), overdue))
+            .optional().orElse(new CashOrderSettingsView(null, null, null, null, false, m(inTransit), DEFAULT_MAX_TRANSIT_DAYS, 0));
     }
 
     @Transactional
-    public CashOrderSettingsView saveSettings(UUID tenantId, String cashInTransit, String bank, String actor) {
+    public CashOrderSettingsView saveSettings(UUID tenantId, String cashInTransit, String bank, Integer maxTransitDays, String actor) {
         session.bind(tenantId);
         if (cashInTransit == null || bank == null || cashInTransit.isBlank() || bank.isBlank()) {
             throw new IllegalArgumentException("name the cash-in-transit account and the bank account");
+        }
+        int days = maxTransitDays == null ? DEFAULT_MAX_TRANSIT_DAYS : maxTransitDays;
+        if (days < 1 || days > 30) {
+            throw new IllegalArgumentException("cash may stay in transit 1 to 30 days");
         }
         if (cashInTransit.strip().equals(bank.strip())) {
             throw new IllegalArgumentException("cash in transit and the bank must be different accounts");
@@ -89,11 +102,11 @@ public class CashOrderService {
             throw new ConflictException("finish or cancel the open cash orders before changing the cash-in-transit account");
         }
         jdbc.sql("""
-                INSERT INTO savings.cash_order_settings (tenant_id, gl_cash_in_transit, gl_bank, updated_by)
-                VALUES (tenancy.current_tenant(), :cit, :bank, :a)
+                INSERT INTO savings.cash_order_settings (tenant_id, gl_cash_in_transit, gl_bank, max_transit_days, updated_by)
+                VALUES (tenancy.current_tenant(), :cit, :bank, :days, :a)
                 ON CONFLICT (tenant_id) DO UPDATE SET gl_cash_in_transit = EXCLUDED.gl_cash_in_transit, gl_bank = EXCLUDED.gl_bank,
-                    updated_by = EXCLUDED.updated_by
-                """).param("cit", cashInTransit.strip()).param("bank", bank.strip()).param("a", actor).update();
+                    max_transit_days = EXCLUDED.max_transit_days, updated_by = EXCLUDED.updated_by
+                """).param("cit", cashInTransit.strip()).param("bank", bank.strip()).param("days", days).param("a", actor).update();
         return settings(tenantId);
     }
 
@@ -217,9 +230,13 @@ public class CashOrderService {
         return view(orderId);
     }
 
-    /** Cash arrives at the bank (TO_BANK) or in the vault (FROM_BANK), recorded by someone other than the dispatcher. */
+    /**
+     * Cash arrives at the bank (TO_BANK) or in the vault (FROM_BANK), recorded by someone other than the dispatcher with the
+     * amount counted; a difference (with a reason) goes to the branch's shortage or overage account (ADR-0074).
+     */
     @Transactional
-    public CashOrderView receive(UUID tenantId, UUID orderId, String reference, String actor) {
+    public CashOrderView receive(UUID tenantId, UUID orderId, String reference, String receivedAmount, String differenceReason,
+                                 String actor) {
         session.bind(tenantId);
         CashOrderView o = lock(orderId);
         if (!"DISPATCHED".equals(o.status())) {
@@ -233,11 +250,46 @@ public class CashOrderService {
         Accounts a = jdbc.sql("SELECT gl_cash_in_transit, gl_bank FROM savings.cash_order WHERE order_id = :id").param("id", orderId)
             .query((rs, i) -> new Accounts(rs.getString(1), rs.getString(2))).single();
         String to = CashOrderDirection.valueOf(o.direction()) == CashOrderDirection.TO_BANK ? a.bank() : vaultGl(o);
-        UUID entry = post(tenantId, o, "RECEIVE", to, a.cit(), money(o), actor);
+        Money sent = money(o);
+        BigDecimal counted = sent.amount();
+        if (receivedAmount != null && !receivedAmount.isBlank()) {
+            if (!receivedAmount.strip().matches("^\\d{1,13}(\\.\\d{1,2})?$") || new BigDecimal(receivedAmount.strip()).signum() <= 0) {
+                throw new IllegalArgumentException("the amount counted must be a positive amount with at most two decimals");
+            }
+            counted = new BigDecimal(receivedAmount.strip()).setScale(sent.amount().scale(), RoundingMode.UNNECESSARY);
+        }
+        String why = differenceReason == null || differenceReason.isBlank() ? null : differenceReason.strip();
+        UUID entry;
+        if (counted.compareTo(sent.amount()) == 0) {
+            entry = post(tenantId, o, "RECEIVE", to, a.cit(), sent, actor);
+            why = null;
+        } else {
+            if (why == null || why.length() < 10) {
+                throw new IllegalArgumentException("the amount counted differs from the amount sent; explain the difference (10 characters or more)");
+            }
+            record Diff(String shortage, String overage) { }
+            Diff d = jdbc.sql("SELECT gl_shortage, gl_overage FROM savings.branch_cash_account WHERE branch_code = :b AND currency = :c")
+                .param("b", o.branchCode()).param("c", o.currency()).query((rs, i) -> new Diff(rs.getString(1), rs.getString(2))).single();
+            boolean isShort = counted.compareTo(sent.amount()) < 0;
+            String diffGl = isShort ? d.shortage() : d.overage();
+            if (diffGl == null) {
+                throw new ConflictException("branch " + o.branchCode() + " has no " + (isShort ? "shortage" : "overage")
+                        + " account for cash differences");
+            }
+            Money diff = Money.of(sent.amount().subtract(counted).abs(), sent.currency());
+            Money in = Money.of(counted, sent.currency());
+            List<JournalLine> lines = isShort
+                    ? List.of(JournalLine.debit(to, in, o.branchCode()), JournalLine.debit(diffGl, diff, o.branchCode()),
+                        JournalLine.credit(a.cit(), sent, o.branchCode()))
+                    : List.of(JournalLine.debit(to, in, o.branchCode()), JournalLine.credit(a.cit(), sent, o.branchCode()),
+                        JournalLine.credit(diffGl, diff, o.branchCode()));
+            entry = post(tenantId, o, "RECEIVE", lines, actor);
+        }
         jdbc.sql("""
                 UPDATE savings.cash_order SET status = 'RECEIVED', received_by = :a, receive_date = :d, receive_reference = :r,
-                       receive_entry_id = :e WHERE order_id = :id
-                """).param("a", actor).param("d", businessDates.current()).param("r", ref).param("e", entry).param("id", orderId).update();
+                       receive_entry_id = :e, received_amount = :amt, difference_reason = :why WHERE order_id = :id
+                """).param("a", actor).param("d", businessDates.current()).param("r", ref).param("e", entry).param("amt", counted)
+            .param("why", why).param("id", orderId).update();
         event(tenantId, "CashOrderReceived", orderId, "received");
         return view(orderId);
     }
@@ -245,10 +297,15 @@ public class CashOrderService {
     // ------------------------------------------------------------------ helpers
 
     private UUID post(UUID tenantId, CashOrderView o, String step, String debit, String credit, Money amount, String actor) {
+        return post(tenantId, o, step, List.of(JournalLine.debit(debit, amount, o.branchCode()),
+                JournalLine.credit(credit, amount, o.branchCode())), actor);
+    }
+
+    private UUID post(UUID tenantId, CashOrderView o, String step, List<JournalLine> lines, String actor) {
         String key = "cash-order:" + o.orderId() + ":" + step;
         UUID entryId = UUID.nameUUIDFromBytes((tenantId + "|" + key).getBytes(StandardCharsets.UTF_8));
         journal.post(new JournalEntry(entryId, tenantId, key, businessDates.current(), "CASH_ORDER", "cash-order:" + o.orderId(), null,
-                null, List.of(JournalLine.debit(debit, amount, o.branchCode()), JournalLine.credit(credit, amount, o.branchCode()))), actor);
+                null, lines), actor);
         return entryId;
     }
 
@@ -292,7 +349,9 @@ public class CashOrderService {
                 rs.getObject("dispatch_date", LocalDate.class), rs.getString("dispatch_reference"), rs.getObject("dispatch_entry_id", UUID.class),
                 rs.getString("received_by"), rs.getObject("receive_date", LocalDate.class), rs.getString("receive_reference"),
                 rs.getObject("receive_entry_id", UUID.class), rs.getString("cancelled_by"), rs.getString("cancel_reason"),
-                m(rs.getBigDecimal("vault_cash")), replayed);
+                m(rs.getBigDecimal("vault_cash")), replayed,
+                rs.getBigDecimal("received_amount") == null ? null : m(rs.getBigDecimal("received_amount")), rs.getString("difference_reason"),
+                (Integer) rs.getObject("days_in_transit"), rs.getBoolean("overdue"));
     }
 
     private static String m(BigDecimal v) {

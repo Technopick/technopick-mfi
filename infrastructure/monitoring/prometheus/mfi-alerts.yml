@@ -117,6 +117,13 @@ groups:
         annotations:
           summary: "{{ $labels.tenant }}: {{ $value }} branch vault(s) not counted as often as required"
           runbook: docs/operations/runbooks/monitoring.md#mfivaultcountoverdue
+      - alert: MfiCashInTransitOverdue
+        expr: max by (tenant) (mfi_cash_orders_in_transit_overdue) > 0
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.tenant }}: {{ $value }} cash order(s) in transit longer than allowed"
+          runbook: docs/operations/runbooks/monitoring.md#mficashintransitoverdue
       - alert: MfiAuditChainBroken
         expr: max by (tenant) (mfi_audit_chain_broken) == 1
         labels: {severity: critical}

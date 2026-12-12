@@ -1,6 +1,8 @@
 package ke.co.technopick.mfi.core.savings.api;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -32,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class CashOrderController {
 
     public record CashOrderSettingsRequest(@NotBlank @Size(max = 40) String cashInTransitAccount,
-                                           @NotBlank @Size(max = 40) String bankAccount) { }
+                                           @NotBlank @Size(max = 40) String bankAccount, @Min(1) @Max(30) Integer maxTransitDays) { }
 
     public record CashOrderRequest(@NotBlank @Size(max = 80) String idempotencyKey, @NotBlank @Size(max = 16) String branchCode,
                                    @Pattern(regexp = "[A-Z]{3}") String currency, @NotNull CashOrderDirection direction,
@@ -41,6 +43,10 @@ public class CashOrderController {
     public record CashOrderNote(@Size(max = 300) String reason) { }
 
     public record CashOrderReference(@NotBlank @Size(min = 3, max = 60) String reference) { }
+
+    /** The receipt: its reference, and the amount counted with a reason when it differs from the amount sent (ADR-0074). */
+    public record CashOrderReceipt(@NotBlank @Size(min = 3, max = 60) String reference, @Size(max = 20) String receivedAmount,
+                                   @Size(max = 300) String differenceReason) { }
 
     private final CashOrderService service;
     private final CurrentCaller caller;
@@ -59,7 +65,7 @@ public class CashOrderController {
     @PutMapping(path = "/cash-order-settings", consumes = "application/json")
     @PreAuthorize("hasRole('FINANCE')")
     public CashOrderSettingsView saveSettings(@Valid @RequestBody CashOrderSettingsRequest r) {
-        return service.saveSettings(caller.tenantId(), r.cashInTransitAccount(), r.bankAccount(), caller.actor());
+        return service.saveSettings(caller.tenantId(), r.cashInTransitAccount(), r.bankAccount(), r.maxTransitDays(), caller.actor());
     }
 
     @GetMapping("/cash-orders")
@@ -101,7 +107,7 @@ public class CashOrderController {
 
     @PostMapping(path = "/cash-orders/{orderId}/receive", consumes = "application/json")
     @PreAuthorize("hasAnyRole('BRANCH_MANAGER', 'OPERATIONS', 'FINANCE', 'SUPERVISOR')")
-    public CashOrderView receive(@PathVariable UUID orderId, @Valid @RequestBody CashOrderReference r) {
-        return service.receive(caller.tenantId(), orderId, r.reference(), caller.actor());
+    public CashOrderView receive(@PathVariable UUID orderId, @Valid @RequestBody CashOrderReceipt r) {
+        return service.receive(caller.tenantId(), orderId, r.reference(), r.receivedAmount(), r.differenceReason(), caller.actor());
     }
 }
