@@ -28,7 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>TERM_DEPOSIT_PRINCIPAL and TERM_DEPOSIT_INTEREST - fixed deposits held and the interest accrued on them
  *       (ADR-0041);</li>
  *   <li>MEMBER_REFUNDS_PAYABLE - refunds owed to members who have left, not yet paid (ADR-0042);</li>
- *   <li>CASH_IN_TRANSIT - cash orders dispatched and not yet received (ADR-0072).</li>
+ *   <li>CASH_IN_TRANSIT - cash orders dispatched and not yet received (ADR-0072);</li>
+ *   <li>CLOSURE_PAYOUTS_PAYABLE - account closures paid by M-Pesa or bank, approved and not yet paid (ADR-0075).</li>
  * </ul>
  * A difference means a posting reached the ledger without its business record (or the reverse),
  * and finance must investigate. Balances are in the account's natural sign.
@@ -167,7 +168,18 @@ public class ReconciliationService {
                        (SELECT count(*) FROM savings.cash_order o WHERE o.status = 'DISPATCHED' AND o.gl_cash_in_transit = a.account_code)
                   FROM ledger.gl_account a
                  WHERE a.account_code IN (SELECT gl_cash_in_transit FROM savings.cash_order_settings
-                                          UNION SELECT gl_cash_in_transit FROM savings.cash_order))
+                                          UNION SELECT gl_cash_in_transit FROM savings.cash_order)
+                UNION ALL
+                -- Account closures paid by M-Pesa or bank (ADR-0075): approved, not yet paid.
+                SELECT 'CLOSURE_PAYOUTS_PAYABLE', a.account_code, a.currency,
+                       COALESCE((SELECT sum(c.payout) FROM savings.account_closure c
+                                  WHERE c.status = 'APPROVED' AND c.payment_entry_id IS NULL AND c.gl_payouts_payable = a.account_code), 0),
+                       (SELECT count(*) FROM savings.account_closure c
+                         WHERE c.status = 'APPROVED' AND c.payment_entry_id IS NULL AND c.payout > 0
+                           AND c.gl_payouts_payable = a.account_code)
+                  FROM ledger.gl_account a
+                 WHERE a.account_code IN (SELECT gl_payouts_payable FROM savings.closure_settings WHERE gl_payouts_payable IS NOT NULL
+                                          UNION SELECT gl_payouts_payable FROM savings.account_closure WHERE gl_payouts_payable IS NOT NULL))
             SELECT s.check_code, s.account_code, s.currency, s.amount AS subledger, s.items,
                    CASE WHEN a.account_class IN ('ASSET', 'EXPENSE') THEN COALESCE(g.debit_positive, 0)
                         ELSE -COALESCE(g.debit_positive, 0) END AS ledger
