@@ -251,12 +251,82 @@ describe("screens", () => {
       "GET /api/v1/savings/account-closures?status=APPROVED": () => (approved ? [{ ...closure, status: "APPROVED",
         decidedBy: "user:bm-1", businessDate: "2026-11-30" }] : []),
       "POST /api/v1/savings/account-closures/cl-1/approve": () => { approved = true; return { ...closure, status: "APPROVED" }; },
+      "GET /api/v1/savings/closure-settings": () => ({ fee: "0.00", payoutsAwaiting: 0, amountAwaiting: "0.00" }),
     });
     renderAt("/account-closures", session("bm-1", "BRANCH_MANAGER"), bm.api);
     await userEvent.click(await screen.findByRole("button", { name: "Approve closure" }));
     expect(await screen.findByText("Account 2000000022 closed: 20,005.59 paid into account 2000000014.")).toBeTruthy();
     expect(await screen.findByText("No closures waiting.")).toBeTruthy();
     expect(screen.getByText("user:bm-1")).toBeTruthy();
+  });
+
+  it("lets a teller ask for a bank payout with the closure fee and finance record the payment", async () => {
+    const account = { accountNumber: "2000000030", customerNumber: "CU26-0000002", customerName: "Wanjiku Kamau",
+      productName: "Savings", currency: "KES", status: "ACTIVE", ledgerBalance: "20000.00", heldAmount: "0.00",
+      availableBalance: "20000.00" };
+    const closure = { closureId: "cl-9", accountNumber: "2000000031", customerNumber: "CU26-0000002", currency: "KES",
+      reason: "Member moving savings", payoutMethod: "BANK", bankName: "Test Bank", bankAccount: "0123456789",
+      bankAccountName: "Wanjiku Kamau", status: "REQUESTED", requestedBy: "user:teller-1", requestedAt: "2026-12-13T08:00:00Z",
+      balance: "20000.00", interestGross: "0.00", interestTax: "0.00", fee: "150.00", payout: "19850.00", blockers: [] };
+    const teller = fakeApi({
+      "GET /api/v1/savings/accounts/2000000031": () => ({ ...account, accountNumber: "2000000031" }),
+      "GET /api/v1/savings/accounts/2000000031/statement": () => ({ from: "2026-12-01", to: "2026-12-13", currency: "KES",
+        openingBalance: "0.00", closingBalance: "20000.00", totalDebits: "0.00", totalCredits: "20000.00", lines: [] }),
+      "GET /api/v1/savings/accounts/2000000031/statements": () => [],
+      "GET /api/v1/savings/accounts/2000000031/closure-quote": () => ({ accountNumber: "2000000031", currency: "KES",
+        balance: "20000.00", interestGross: "0.00", interestTax: "0.00", fee: "150.00", payout: "19850.00", blockers: [],
+        payoutAccounts: [], payoutMethods: ["TRANSFER", "CASH", "MPESA", "BANK"], msisdnMasked: "2547*****002" }),
+      "POST /api/v1/savings/account-closures": () => closure,
+    });
+    renderAt("/accounts/2000000031", session("teller-1", "TELLER"), teller.api);
+    expect(await screen.findByText("Closure fee")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Ask to close account" }));
+    expect(screen.getByLabelText(/By M-Pesa to 2547\*\*\*\*\*002/)).toBeTruthy();
+    await userEvent.click(screen.getByLabelText("By bank transfer"));
+    await userEvent.type(screen.getByLabelText("Reason"), "Member moving savings");
+    const ask = screen.getByRole("button", { name: "Ask to close" });
+    expect((ask as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText("Bank"), "Test Bank");
+    await userEvent.type(screen.getByLabelText("Bank account number"), "0123456789");
+    await userEvent.type(screen.getByLabelText("Name on the bank account"), "Wanjiku Kamau");
+    await userEvent.click(ask);
+    expect(await screen.findByText(/19,850\.00 by bank transfer to Test Bank 0123456789 if approved today \(after a closure fee of 150\.00\)/))
+      .toBeTruthy();
+    expect(teller.calls.find((c) => c.path.endsWith("/account-closures"))?.body).toMatchObject({
+      payoutMethod: "BANK", bankName: "Test Bank", bankAccount: "0123456789", bankAccountName: "Wanjiku Kamau" });
+
+    cleanup();
+    let paid = false;
+    const approved = { ...closure, status: "APPROVED", decidedBy: "user:bm-1", businessDate: "2026-12-13",
+      payoutStatus: "AWAITING_PAYMENT" };
+    const settings = { payoutsPayableAccount: "2980-CLOSURE-PAYOUTS", bankAccount: "1020-BANK", fee: "150.00",
+      feeIncomeAccount: "4700-CLOSURE-FEES", payoutsAwaiting: 1, amountAwaiting: "19850.00" };
+    const fin = fakeApi({
+      "GET /api/v1/savings/account-closures?status=REQUESTED": () => [],
+      "GET /api/v1/savings/account-closures?status=APPROVED": () => [paid ? { ...approved, payoutStatus: "PAID", paidReference: "FT26001" }
+        : approved],
+      "GET /api/v1/savings/account-closures?awaitingPayment=true": () => (paid ? [] : [approved]),
+      "GET /api/v1/savings/closure-settings": () => ({ ...settings, payoutsAwaiting: paid ? 0 : 1 }),
+      "POST /api/v1/savings/account-closures/cl-9/payment": () => { paid = true;
+        return { ...approved, payoutStatus: "PAID", paidReference: "FT26001" }; },
+      "PUT /api/v1/savings/closure-settings": (body) => ({ ...settings, ...(body as object) }),
+    });
+    renderAt("/account-closures", session("fin-1", "FINANCE"), fin.api);
+    expect(await screen.findByText(/1 closure payout\(s\) of/)).toBeTruthy();
+    const record = await screen.findByRole("button", { name: "Record payment" });
+    expect((record as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText("Bank reference for 2000000031"), "FT26001");
+    await userEvent.click(record);
+    expect(await screen.findByText("Payment of 19,850.00 for account 2000000031 recorded (FT26001).")).toBeTruthy();
+    expect(fin.calls.find((c) => c.path.endsWith("/payment"))?.body).toMatchObject({ reference: "FT26001" });
+    expect(await screen.findByText("No payouts waiting.")).toBeTruthy();
+    const feeBox = screen.getByLabelText("Closure fee");
+    await userEvent.clear(feeBox);
+    await userEvent.type(feeBox, "200");
+    await userEvent.click(screen.getByRole("button", { name: "Save closure settings" }));
+    expect(await screen.findByText("Closure settings saved.")).toBeTruthy();
+    expect(fin.calls.find((c) => c.method === "PUT")?.body).toMatchObject({ fee: "200", payoutsPayableAccount: "2980-CLOSURE-PAYOUTS",
+      bankAccount: "1020-BANK", feeIncomeAccount: "4700-CLOSURE-FEES" });
   });
 
   it("lets a supervisor add a public holiday and close Sundays", async () => {
@@ -1881,7 +1951,7 @@ describe("screens", () => {
     await userEvent.click(screen.getByRole("link", { name: "savings-interest:x:2026-11-30" }));
     expect(await screen.findByText("2000000014")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Loan limits", "Guarantor calls", "Member shares", "Fixed deposits", "Savings rates", "Members leaving", "Credit refunds", "Reschedules", "General ledger", "Prudential returns",
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Loan limits", "Guarantor calls", "Member shares", "Fixed deposits", "Savings rates", "Members leaving", "Account closures", "Credit refunds", "Reschedules", "General ledger", "Prudential returns",
       "SASRA returns", "Statement forms", "M-Pesa statements", "B2C float", "Provisioning", "Year-end close", "Appropriations", "Dividends", "Cash orders"]);
   });
 

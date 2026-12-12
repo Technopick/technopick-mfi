@@ -3428,6 +3428,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/savings/account-closures/{closureId}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AccountClosure_payment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/savings/account-closures/{closureId}/reject": {
         parameters: {
             query?: never;
@@ -3694,6 +3710,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["Till_rejectTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/closure-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AccountClosure_settings"];
+        put: operations["AccountClosure_saveSettings"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4876,29 +4908,60 @@ export interface components {
         ClosureDecision: {
             reason: string;
         };
+        ClosurePayment: {
+            reference: string;
+            shortCode?: string;
+        };
         ClosureQuote: {
             accountNumber?: string;
             balance?: string;
             blockers?: string[];
             currency?: string;
             customerNumber?: string;
+            fee?: string;
             interestGross?: string;
             interestTax?: string;
+            msisdnMasked?: string;
             payout?: string;
             payoutAccounts?: string[];
+            payoutMethods?: ("TRANSFER" | "CASH" | "MPESA" | "BANK")[];
             status?: string;
         };
         ClosureRequest: {
             accountNumber: string;
+            bankAccount?: string;
+            bankAccountName?: string;
+            bankName?: string;
             idempotencyKey: string;
             payoutAccountNumber?: string;
             /** @enum {string} */
-            payoutMethod: "TRANSFER" | "CASH";
+            payoutMethod: "TRANSFER" | "CASH" | "MPESA" | "BANK";
             reason: string;
+        };
+        ClosureSettingsRequest: {
+            bankAccount?: string;
+            fee?: number;
+            feeIncomeAccount?: string;
+            payoutsPayableAccount?: string;
+        };
+        ClosureSettingsView: {
+            amountAwaiting?: string;
+            bankAccount?: string;
+            fee?: string;
+            feeIncomeAccount?: string;
+            /** Format: int32 */
+            payoutsAwaiting?: number;
+            payoutsPayableAccount?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            updatedBy?: string;
         };
         ClosureView: {
             accountNumber?: string;
             balance?: string;
+            bankAccount?: string;
+            bankAccountName?: string;
+            bankName?: string;
             blockers?: string[];
             /** Format: date */
             businessDate?: string;
@@ -4912,17 +4975,25 @@ export interface components {
             decisionReason?: string;
             /** Format: uuid */
             entryId?: string;
+            fee?: string;
             interestGross?: string;
             interestTax?: string;
+            msisdnMasked?: string;
+            paidBy?: string;
+            /** Format: date */
+            paidOn?: string;
+            paidReference?: string;
             payout?: string;
             payoutAccountNumber?: string;
             /** @enum {string} */
-            payoutMethod?: "TRANSFER" | "CASH";
+            payoutMethod?: "TRANSFER" | "CASH" | "MPESA" | "BANK";
+            payoutStatus?: string;
             reason?: string;
             replayed?: boolean;
             /** Format: date-time */
             requestedAt?: string;
             requestedBy?: string;
+            shortCode?: string;
             status?: string;
             tillCode?: string;
         };
@@ -13475,6 +13546,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: string;
+                awaitingPayment?: boolean;
             };
             header?: never;
             path?: never;
@@ -13573,6 +13645,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ClosureDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosureView"];
+                };
+            };
+        };
+    };
+    AccountClosure_payment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                closureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClosurePayment"];
             };
         };
         responses: {
@@ -14063,6 +14161,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CashTransferView"];
+                };
+            };
+        };
+    };
+    AccountClosure_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosureSettingsView"];
+                };
+            };
+        };
+    };
+    AccountClosure_saveSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClosureSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosureSettingsView"];
                 };
             };
         };

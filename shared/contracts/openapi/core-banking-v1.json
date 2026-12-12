@@ -1431,6 +1431,24 @@
         ],
         "type": "object"
       },
+      "ClosurePayment": {
+        "properties": {
+          "reference": {
+            "maxLength": 40,
+            "minLength": 4,
+            "type": "string"
+          },
+          "shortCode": {
+            "maxLength": 12,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference"
+        ],
+        "type": "object"
+      },
       "ClosureQuote": {
         "properties": {
           "accountNumber": {
@@ -1451,10 +1469,16 @@
           "customerNumber": {
             "type": "string"
           },
+          "fee": {
+            "type": "string"
+          },
           "interestGross": {
             "type": "string"
           },
           "interestTax": {
+            "type": "string"
+          },
+          "msisdnMasked": {
             "type": "string"
           },
           "payout": {
@@ -1462,6 +1486,18 @@
           },
           "payoutAccounts": {
             "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "payoutMethods": {
+            "items": {
+              "enum": [
+                "TRANSFER",
+                "CASH",
+                "MPESA",
+                "BANK"
+              ],
               "type": "string"
             },
             "type": "array"
@@ -1479,6 +1515,21 @@
             "minLength": 0,
             "type": "string"
           },
+          "bankAccount": {
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          },
+          "bankAccountName": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "bankName": {
+            "maxLength": 60,
+            "minLength": 0,
+            "type": "string"
+          },
           "idempotencyKey": {
             "maxLength": 80,
             "minLength": 0,
@@ -1492,7 +1543,9 @@
           "payoutMethod": {
             "enum": [
               "TRANSFER",
-              "CASH"
+              "CASH",
+              "MPESA",
+              "BANK"
             ],
             "type": "string"
           },
@@ -1510,12 +1563,77 @@
         ],
         "type": "object"
       },
+      "ClosureSettingsRequest": {
+        "properties": {
+          "bankAccount": {
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          },
+          "fee": {
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "feeIncomeAccount": {
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          },
+          "payoutsPayableAccount": {
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ClosureSettingsView": {
+        "properties": {
+          "amountAwaiting": {
+            "type": "string"
+          },
+          "bankAccount": {
+            "type": "string"
+          },
+          "fee": {
+            "type": "string"
+          },
+          "feeIncomeAccount": {
+            "type": "string"
+          },
+          "payoutsAwaiting": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "payoutsPayableAccount": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ClosureView": {
         "properties": {
           "accountNumber": {
             "type": "string"
           },
           "balance": {
+            "type": "string"
+          },
+          "bankAccount": {
+            "type": "string"
+          },
+          "bankAccountName": {
+            "type": "string"
+          },
+          "bankName": {
             "type": "string"
           },
           "blockers": {
@@ -1552,10 +1670,26 @@
             "format": "uuid",
             "type": "string"
           },
+          "fee": {
+            "type": "string"
+          },
           "interestGross": {
             "type": "string"
           },
           "interestTax": {
+            "type": "string"
+          },
+          "msisdnMasked": {
+            "type": "string"
+          },
+          "paidBy": {
+            "type": "string"
+          },
+          "paidOn": {
+            "format": "date",
+            "type": "string"
+          },
+          "paidReference": {
             "type": "string"
           },
           "payout": {
@@ -1567,8 +1701,13 @@
           "payoutMethod": {
             "enum": [
               "TRANSFER",
-              "CASH"
+              "CASH",
+              "MPESA",
+              "BANK"
             ],
+            "type": "string"
+          },
+          "payoutStatus": {
             "type": "string"
           },
           "reason": {
@@ -1582,6 +1721,9 @@
             "type": "string"
           },
           "requestedBy": {
+            "type": "string"
+          },
+          "shortCode": {
             "type": "string"
           },
           "status": {
@@ -18327,6 +18469,15 @@
               "pattern": "REQUESTED|APPROVED|REJECTED|CANCELLED",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "awaitingPayment",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -18458,6 +18609,47 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ClosureDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosureView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "account-closure-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/account-closures/{closureId}/payment": {
+      "post": {
+        "operationId": "AccountClosure_payment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "closureId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosurePayment"
               }
             }
           },
@@ -19189,6 +19381,54 @@
         },
         "tags": [
           "till-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/closure-settings": {
+      "get": {
+        "operationId": "AccountClosure_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosureSettingsView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "account-closure-controller"
+        ]
+      },
+      "put": {
+        "operationId": "AccountClosure_saveSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosureSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosureSettingsView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "account-closure-controller"
         ]
       }
     },
