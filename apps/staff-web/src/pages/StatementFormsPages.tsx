@@ -29,11 +29,13 @@ function cell(r: FormRow, v: string | null | undefined, thousands: boolean, k: s
 /** SASRA Forms 6, 7 and 8 with the prior year beside the current one (ADR-0064). */
 export function StatementFormsPage() {
   const [params, setParams] = useSearchParams();
-  const form = FORMS[params.get("form") ?? "6"] ? (params.get("form") ?? "6") : "6";
+  const requested = params.get("form") ?? "6";
+  const form = requested in FORMS ? requested : "6";
+  const current = FORMS[form] ?? { path: "financial-position", label: "" };
   const [asOf, setAsOf] = useState(params.get("asOf") ?? "");
   const [thousands, setThousands] = useState(true);
   const q = params.get("asOf") ? `?asOf=${params.get("asOf")}` : "";
-  const ret = useLoad<StatementForm>(`${BASE}/forms/${FORMS[form].path}${q}`);
+  const ret = useLoad<StatementForm>(`${BASE}/forms/${current.path}${q}`);
   const f = ret.data;
   const { session } = useAuth();
 

@@ -281,9 +281,9 @@ class YearEndCloseIntegrationTest {
         assertTrue(JsonPath.<List<String>>read(f8, "$.notes").get(0).contains("Insider loans"));
 
         // The pre-closing trial balance shows the year's income and expenses; the ordinary one at 31 Dec does not.
-        String closed = mvc.perform(get("/api/v1/ledger/trial-balance?asOf=2026-12-31").with(FIN1)).andExpect(status().isOk())
+        String closed = mvc.perform(get("/api/v1/accounting/trial-balance?asOf=2026-12-31").with(FIN1)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
-        String pre = mvc.perform(get("/api/v1/ledger/trial-balance?asOf=2026-12-31&preClosing=true").with(FIN1)).andExpect(status().isOk())
+        String pre = mvc.perform(get("/api/v1/accounting/trial-balance?asOf=2026-12-31&preClosing=true").with(FIN1)).andExpect(status().isOk())
             .andExpect(jsonPath("$.preClosing").value(true)).andExpect(jsonPath("$.totals[0].balanced").value(true))
             .andReturn().getResponse().getContentAsString();
         assertTrue(JsonPath.<List<?>>read(closed, "$.accounts[?(@.accountClass == 'INCOME')]").isEmpty());

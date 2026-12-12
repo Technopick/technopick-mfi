@@ -2900,6 +2900,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/regulatory/forms/comprehensive-income": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Return_comprehensiveIncome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/forms/financial-position": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Return_financialPosition"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/forms/other-disclosures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Return_otherDisclosures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/regulatory/mapping": {
         parameters: {
             query?: never;
@@ -2957,6 +3005,22 @@ export interface paths {
         };
         get: operations["Regulatory_settings"];
         put: operations["Regulatory_updateSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/statement-mapping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Return_statementMapping"];
+        put: operations["Return_changeStatementMapping"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5098,6 +5162,39 @@ export interface components {
             denominations: components["schemas"]["CountedNote"][];
             reason: string;
         };
+        FormAccount: {
+            accountCode?: string;
+            current?: string;
+            name?: string;
+            prior?: string;
+        };
+        FormLineView: {
+            accountClasses?: string[];
+            accounts?: components["schemas"]["FormMappedAccount"][];
+            form?: string;
+            label?: string;
+            lineRef?: string;
+            ref?: string;
+        };
+        FormMappedAccount: {
+            accountCode?: string;
+            /** Format: date-time */
+            mappedAt?: string;
+            mappedBy?: string;
+            name?: string;
+        };
+        FormRow: {
+            accounts?: components["schemas"]["FormAccount"][];
+            current?: string;
+            currentThousands?: string;
+            kind?: string;
+            label?: string;
+            /** Format: int32 */
+            level?: number;
+            prior?: string;
+            priorThousands?: string;
+            ref?: string;
+        };
         GlAccount: {
             accountClass?: string;
             accountCode?: string;
@@ -6343,6 +6440,23 @@ export interface components {
             lineNos: number[];
             note: string;
         };
+        StatementForm: {
+            /** Format: date */
+            asOf?: string;
+            balanced?: boolean;
+            currency?: string;
+            form?: string;
+            /** Format: date */
+            from?: string;
+            notes?: string[];
+            /** Format: date */
+            priorAsOf?: string;
+            /** Format: date */
+            priorFrom?: string;
+            rows?: components["schemas"]["FormRow"][];
+            title?: string;
+            unmapped?: components["schemas"]["UnmappedAccount"][];
+        };
         StatementIssue: {
             accountNumber?: string;
             /** @enum {string} */
@@ -6420,6 +6534,17 @@ export interface components {
             journalEntryId: string;
             lineNos: number[];
             note: string;
+        };
+        StatementMappingChange: {
+            accountCode?: string;
+            lineRef?: string;
+        };
+        StatementMappingRequest: {
+            changes: components["schemas"]["StatementMappingChange"][];
+        };
+        StatementMappingView: {
+            lines?: components["schemas"]["FormLineView"][];
+            unmapped?: components["schemas"]["UnmappedAccount"][];
         };
         StatementRematch: {
             /** Format: int32 */
@@ -6641,6 +6766,7 @@ export interface components {
             /** Format: date */
             asOf?: string;
             branchCode?: string;
+            preClosing?: boolean;
             totals?: components["schemas"]["CurrencyTotal"][];
         };
         TrialBalanceLine: {
@@ -6651,6 +6777,13 @@ export interface components {
             currency?: string;
             debit?: string;
             name?: string;
+        };
+        UnmappedAccount: {
+            accountClass?: string;
+            accountCode?: string;
+            current?: string;
+            name?: string;
+            prior?: string;
         };
         ValidateRequest: {
             amount: string;
@@ -7320,6 +7453,7 @@ export interface operations {
             query?: {
                 asOf?: string;
                 branchCode?: string;
+                preClosing?: boolean;
             };
             header?: never;
             path?: never;
@@ -11589,6 +11723,72 @@ export interface operations {
             };
         };
     };
+    Return_comprehensiveIncome: {
+        parameters: {
+            query?: {
+                asOf?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementForm"];
+                };
+            };
+        };
+    };
+    Return_financialPosition: {
+        parameters: {
+            query?: {
+                asOf?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementForm"];
+                };
+            };
+        };
+    };
+    Return_otherDisclosures: {
+        parameters: {
+            query?: {
+                asOf?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementForm"];
+                };
+            };
+        };
+    };
     Regulatory_mapping: {
         parameters: {
             query?: never;
@@ -11718,6 +11918,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrudentialSettingsView"];
+                };
+            };
+        };
+    };
+    Return_statementMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementMappingView"];
+                };
+            };
+        };
+    };
+    Return_changeStatementMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatementMappingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementMappingView"];
                 };
             };
         };

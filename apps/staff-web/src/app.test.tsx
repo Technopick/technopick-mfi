@@ -1714,7 +1714,7 @@ describe("screens", () => {
     expect(await screen.findByText("2000000014")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Loan limits", "Guarantor calls", "Member shares", "Fixed deposits", "Members leaving", "General ledger", "Prudential returns",
-      "SASRA returns", "M-Pesa statements", "B2C float", "Provisioning", "Year-end close", "Appropriations", "Dividends"]);
+      "SASRA returns", "Statement forms", "M-Pesa statements", "B2C float", "Provisioning", "Year-end close", "Appropriations", "Dividends"]);
   });
 
   it("flags control accounts that do not match their records", async () => {
@@ -1995,5 +1995,30 @@ describe("screens", () => {
     await userEvent.click(screen.getByRole("button", { name: "Record submission" }));
     await waitFor(() => expect(fin.calls.find((c) => c.method === "POST")?.body)
       .toEqual({ reference: "SASRA-2026-11-007", submittedOn: "2026-12-10" }));
+  });
+  it("shows Form 6 with the prior year in KSh '000, and lets finance map an account to a line", async () => {
+    const f6 = { form: "Form 6", title: "Statement of financial position", currency: "KES", asOf: "2026-12-31", priorAsOf: "2025-12-31",
+      balanced: true, unmapped: [], notes: ["Pre-closing: the year's surplus is shown on line 13.2."],
+      rows: [{ ref: "1", label: "Cash and cash equivalents", kind: "GROUP", level: 0, current: "125000.00", prior: "0.00", currentThousands: "125",
+        priorThousands: "0", accounts: [] },
+        { ref: "13.2", label: "Current year surplus", kind: "COMPUTED", level: 1, current: "4210.50", prior: "0.00", currentThousands: "4",
+          priorThousands: "0", accounts: [] }] };
+    const mapping = { lines: [{ lineRef: "F6-1.1", form: "FORM6", ref: "1.1", label: "Cash", accountClasses: ["ASSET"], accounts: [] }],
+      unmapped: [{ accountCode: "1001-CASH", name: "Cash", accountClass: "ASSET", current: "125000.00" }] };
+    const { api, calls } = fakeApi({
+      "GET /api/v1/regulatory/forms/financial-position": () => f6,
+      "GET /api/v1/regulatory/statement-mapping": () => mapping,
+      "PUT /api/v1/regulatory/statement-mapping": () => ({ ...mapping, unmapped: [] }),
+    });
+    renderAt("/regulatory/forms", session("fin-1", "FINANCE"), api);
+    expect(await screen.findByText("Form 6 - Statement of financial position")).toBeTruthy();
+    expect(screen.getByText("Current year surplus")).toBeTruthy();
+    expect(screen.getByText("125")).toBeTruthy();
+    expect(screen.getByText("Prior year (2025-12-31)")).toBeTruthy();
+    await userEvent.click(screen.getByRole("link", { name: "Map accounts to the forms" }));
+    await userEvent.selectOptions(await screen.findByLabelText("Line for 1001-CASH"), "F6-1.1");
+    await userEvent.click(screen.getByRole("button", { name: "Save mapping (1)" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body)
+      .toEqual({ changes: [{ accountCode: "1001-CASH", lineRef: "F6-1.1" }] }));
   });
 });

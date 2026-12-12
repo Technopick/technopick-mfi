@@ -3757,6 +3757,106 @@
         ],
         "type": "object"
       },
+      "FormAccount": {
+        "properties": {
+          "accountCode": {
+            "type": "string"
+          },
+          "current": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prior": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FormLineView": {
+        "properties": {
+          "accountClasses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/FormMappedAccount"
+            },
+            "type": "array"
+          },
+          "form": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "lineRef": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FormMappedAccount": {
+        "properties": {
+          "accountCode": {
+            "type": "string"
+          },
+          "mappedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "mappedBy": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FormRow": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/FormAccount"
+            },
+            "type": "array"
+          },
+          "current": {
+            "type": "string"
+          },
+          "currentThousands": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "level": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "prior": {
+            "type": "string"
+          },
+          "priorThousands": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "GlAccount": {
         "properties": {
           "accountClass": {
@@ -7494,6 +7594,57 @@
         ],
         "type": "object"
       },
+      "StatementForm": {
+        "properties": {
+          "asOf": {
+            "format": "date",
+            "type": "string"
+          },
+          "balanced": {
+            "type": "boolean"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "form": {
+            "type": "string"
+          },
+          "from": {
+            "format": "date",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "priorAsOf": {
+            "format": "date",
+            "type": "string"
+          },
+          "priorFrom": {
+            "format": "date",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/FormRow"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unmapped": {
+            "items": {
+              "$ref": "#/components/schemas/UnmappedAccount"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "StatementIssue": {
         "properties": {
           "accountNumber": {
@@ -7704,6 +7855,50 @@
           "lineNos",
           "note"
         ],
+        "type": "object"
+      },
+      "StatementMappingChange": {
+        "properties": {
+          "accountCode": {
+            "type": "string"
+          },
+          "lineRef": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StatementMappingRequest": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/StatementMappingChange"
+            },
+            "maxItems": 500,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "type": "object"
+      },
+      "StatementMappingView": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/FormLineView"
+            },
+            "type": "array"
+          },
+          "unmapped": {
+            "items": {
+              "$ref": "#/components/schemas/UnmappedAccount"
+            },
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "StatementRematch": {
@@ -8349,6 +8544,9 @@
           "branchCode": {
             "type": "string"
           },
+          "preClosing": {
+            "type": "boolean"
+          },
           "totals": {
             "items": {
               "$ref": "#/components/schemas/CurrencyTotal"
@@ -8379,6 +8577,26 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UnmappedAccount": {
+        "properties": {
+          "accountClass": {
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "current": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prior": {
             "type": "string"
           }
         },
@@ -9639,6 +9857,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preClosing",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
             }
           }
         ],
@@ -15758,6 +15985,99 @@
         ]
       }
     },
+    "/api/v1/regulatory/forms/comprehensive-income": {
+      "get": {
+        "operationId": "Return_comprehensiveIncome",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementForm"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "return-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/forms/financial-position": {
+      "get": {
+        "operationId": "Return_financialPosition",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementForm"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "return-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/forms/other-disclosures": {
+      "get": {
+        "operationId": "Return_otherDisclosures",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementForm"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "return-controller"
+        ]
+      }
+    },
     "/api/v1/regulatory/mapping": {
       "get": {
         "operationId": "Regulatory_mapping",
@@ -15924,6 +16244,54 @@
         },
         "tags": [
           "regulatory-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/statement-mapping": {
+      "get": {
+        "operationId": "Return_statementMapping",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementMappingView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "return-controller"
+        ]
+      },
+      "put": {
+        "operationId": "Return_changeStatementMapping",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatementMappingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementMappingView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "return-controller"
         ]
       }
     },
