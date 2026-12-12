@@ -2484,6 +2484,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/mpesa/statements/alert-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["MpesaStatement_saveAlertSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/mpesa/statements/overdue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MpesaStatement_overdue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/mpesa/statements/posting-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MpesaStatement_postingSettings"];
+        put: operations["MpesaStatement_savePostingSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/mpesa/statements/{uploadId}": {
         parameters: {
             query?: never;
@@ -2542,6 +2590,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["MpesaStatement_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/mpesa/statements/{uploadId}/post-from-statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MpesaStatement_postFromStatement"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6599,6 +6663,12 @@ export interface components {
             clearingAccount?: string;
             shortCode?: string;
         };
+        StatementAlertSettingsRequest: {
+            /** Format: int32 */
+            graceDays: number;
+            /** Format: date */
+            trackFrom?: string;
+        };
         StatementCheck: {
             difference?: string;
             ledgerBalance?: string;
@@ -6610,6 +6680,7 @@ export interface components {
         };
         StatementDetail: {
             check?: components["schemas"]["StatementCheck"];
+            postings?: components["schemas"]["StatementPostingView"][];
             upload?: components["schemas"]["StatementUploadView"];
         };
         StatementExplainRequest: {
@@ -6721,6 +6792,57 @@ export interface components {
         StatementMappingView: {
             lines?: components["schemas"]["FormLineView"][];
             unmapped?: components["schemas"]["UnmappedAccount"][];
+        };
+        StatementOverdue: {
+            days?: components["schemas"]["StatementOverdueDay"][];
+            /** Format: int32 */
+            graceDays?: number;
+            /** Format: date */
+            lastClosedDay?: string;
+            setBy?: string;
+            /** Format: date */
+            trackFrom?: string;
+        };
+        StatementOverdueDay: {
+            accountKind?: string;
+            shortCode?: string;
+            /** Format: date */
+            statementDate?: string;
+            uploadStatus?: string;
+        };
+        StatementPostingSettingsRequest: {
+            /** @enum {string} */
+            accountKind: "PAYBILL" | "B2C";
+            autoPost?: boolean;
+            bankAccount: string;
+            chargesAccount: string;
+            shortCode: string;
+        };
+        StatementPostingSettingsView: {
+            accountKind?: string;
+            autoPost?: boolean;
+            bankAccount?: string;
+            chargesAccount?: string;
+            clearingAccount?: string;
+            /** Format: date-time */
+            setAt?: string;
+            setBy?: string;
+            shortCode?: string;
+        };
+        StatementPostingView: {
+            amount?: string;
+            category?: string;
+            counterAccount?: string;
+            /** Format: uuid */
+            entryId?: string;
+            /** Format: int32 */
+            lineCount?: number;
+            /** Format: date-time */
+            postedAt?: string;
+            postedBy?: string;
+            /** Format: uuid */
+            reversalEntryId?: string;
+            reversedBy?: string;
         };
         StatementRematch: {
             /** Format: int32 */
@@ -11240,6 +11362,94 @@ export interface operations {
             };
         };
     };
+    MpesaStatement_saveAlertSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatementAlertSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementOverdue"];
+                };
+            };
+        };
+    };
+    MpesaStatement_overdue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementOverdue"];
+                };
+            };
+        };
+    };
+    MpesaStatement_postingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementPostingSettingsView"][];
+                };
+            };
+        };
+    };
+    MpesaStatement_savePostingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatementPostingSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementPostingSettingsView"];
+                };
+            };
+        };
+    };
     MpesaStatement_get: {
         parameters: {
             query?: never;
@@ -11327,6 +11537,28 @@ export interface operations {
                 "application/json": components["schemas"]["StatementLinkRequest"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementDetail"];
+                };
+            };
+        };
+    };
+    MpesaStatement_postFromStatement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

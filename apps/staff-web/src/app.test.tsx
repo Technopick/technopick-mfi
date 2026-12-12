@@ -2066,4 +2066,44 @@ describe("screens", () => {
     expect((await screen.findByRole("status")).textContent).toContain("end of day posts it on each date");
     expect(screen.getByText("Every scheduled journal and reversal was posted.")).toBeTruthy();
   });
+  it("lists M-Pesa statement days not signed off, saves posting settings, and posts charges from a statement", async () => {
+    const B = "/api/v1/payments/mpesa/statements";
+    const upload = { uploadId: "u-2", accountKind: "PAYBILL", shortCode: "600993", clearingAccount: "1120-MPESA-C2B-CLEARING",
+      statementDate: "2026-11-29", fileName: "paybill.csv", lineCount: 3, openingBalance: "1517.00", closingBalance: "1197.00",
+      totalPaidIn: "700.00", totalWithdrawn: "1020.00", balanceChainOk: true, status: "OPEN", matched: 1, exceptions: 2, resolved: 0,
+      ignored: 0, uploadedBy: "user:fin-1", uploadedAt: "2026-11-30T08:00:00Z" };
+    const check = { live: true, ledgerBalance: "1197.00", difference: "0.00", ledgerOnlyCount: 0, ledgerOnlyAmount: "0.00", ledgerOnly: [] };
+    const posted = { upload: { ...upload, exceptions: 0, resolved: 2 }, check, postings: [
+      { category: "CHARGE", entryId: "e-7", counterAccount: "5310-MPESA-CHARGES", amount: "-20.00", lineCount: 1, postedBy: "user:fin-2",
+        postedAt: "2026-11-30T09:00:00Z" },
+      { category: "TRANSFER", entryId: "e-8", counterAccount: "1050-BANK", amount: "-1000.00", lineCount: 1, postedBy: "user:fin-2",
+        postedAt: "2026-11-30T09:00:00Z" }] };
+    const { api, calls } = fakeApi({
+      [`GET ${B}/accounts`]: () => [{ accountKind: "PAYBILL", shortCode: "600993", clearingAccount: "1120-MPESA-C2B-CLEARING", branchCode: "NBO01" }],
+      [`GET ${B}`]: () => [upload],
+      [`GET ${B}/overdue`]: () => ({ graceDays: 2, lastClosedDay: "2026-11-29", days: [
+        { accountKind: "PAYBILL", shortCode: "600993", statementDate: "2026-11-26" },
+        { accountKind: "PAYBILL", shortCode: "600993", statementDate: "2026-11-27", uploadStatus: "OPEN" }] }),
+      [`GET ${B}/posting-settings`]: () => [],
+      [`PUT ${B}/posting-settings`]: () => ({ accountKind: "PAYBILL", shortCode: "600993", chargesAccount: "5310-MPESA-CHARGES",
+        bankAccount: "1050-BANK", autoPost: true, setBy: "user:fin-2" }),
+      [`GET ${B}/u-2`]: () => ({ upload, check, postings: [] }),
+      [`GET ${B}/u-2/lines?status=EXCEPTION`]: () => [],
+      [`POST ${B}/u-2/post-from-statement`]: () => posted,
+    });
+    renderAt("/mpesa-statements?id=u-2", session("fin-2", "FINANCE"), api);
+    expect(await screen.findByText("Days not signed off (2)")).toBeTruthy();
+    expect(screen.getByText("not uploaded")).toBeTruthy();
+    expect(screen.getByText("uploaded, not signed off")).toBeTruthy();
+    await userEvent.type(await screen.findByLabelText("Charges account for 600993"), "5310-MPESA-CHARGES");
+    await userEvent.type(screen.getByLabelText("Bank account for 600993"), "1050-BANK");
+    await userEvent.click(screen.getByLabelText("post automatically"));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ accountKind: "PAYBILL", shortCode: "600993",
+      chargesAccount: "5310-MPESA-CHARGES", bankAccount: "1050-BANK", autoPost: true }));
+    await userEvent.click(await screen.findByRole("button", { name: "Post charges and transfers" }));
+    expect(await screen.findByText("M-Pesa charges")).toBeTruthy();
+    expect(screen.getByText("Transfers with the bank")).toBeTruthy();
+    expect(screen.getByText("-1,000.00")).toBeTruthy();
+  });
 });

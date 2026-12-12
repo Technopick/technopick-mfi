@@ -7789,6 +7789,24 @@
         },
         "type": "object"
       },
+      "StatementAlertSettingsRequest": {
+        "properties": {
+          "graceDays": {
+            "format": "int32",
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "trackFrom": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "graceDays"
+        ],
+        "type": "object"
+      },
       "StatementCheck": {
         "properties": {
           "difference": {
@@ -7820,6 +7838,12 @@
         "properties": {
           "check": {
             "$ref": "#/components/schemas/StatementCheck"
+          },
+          "postings": {
+            "items": {
+              "$ref": "#/components/schemas/StatementPostingView"
+            },
+            "type": "array"
           },
           "upload": {
             "$ref": "#/components/schemas/StatementUploadView"
@@ -8154,6 +8178,152 @@
               "$ref": "#/components/schemas/UnmappedAccount"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "StatementOverdue": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/StatementOverdueDay"
+            },
+            "type": "array"
+          },
+          "graceDays": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lastClosedDay": {
+            "format": "date",
+            "type": "string"
+          },
+          "setBy": {
+            "type": "string"
+          },
+          "trackFrom": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StatementOverdueDay": {
+        "properties": {
+          "accountKind": {
+            "type": "string"
+          },
+          "shortCode": {
+            "type": "string"
+          },
+          "statementDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "uploadStatus": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StatementPostingSettingsRequest": {
+        "properties": {
+          "accountKind": {
+            "enum": [
+              "PAYBILL",
+              "B2C"
+            ],
+            "type": "string"
+          },
+          "autoPost": {
+            "type": "boolean"
+          },
+          "bankAccount": {
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          },
+          "chargesAccount": {
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          },
+          "shortCode": {
+            "minLength": 1,
+            "pattern": "^[0-9]{5,10}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountKind",
+          "bankAccount",
+          "chargesAccount",
+          "shortCode"
+        ],
+        "type": "object"
+      },
+      "StatementPostingSettingsView": {
+        "properties": {
+          "accountKind": {
+            "type": "string"
+          },
+          "autoPost": {
+            "type": "boolean"
+          },
+          "bankAccount": {
+            "type": "string"
+          },
+          "chargesAccount": {
+            "type": "string"
+          },
+          "clearingAccount": {
+            "type": "string"
+          },
+          "setAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "setBy": {
+            "type": "string"
+          },
+          "shortCode": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StatementPostingView": {
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "counterAccount": {
+            "type": "string"
+          },
+          "entryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lineCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "postedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "postedBy": {
+            "type": "string"
+          },
+          "reversalEntryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reversedBy": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -15295,6 +15465,107 @@
         ]
       }
     },
+    "/api/v1/payments/mpesa/statements/alert-settings": {
+      "put": {
+        "operationId": "MpesaStatement_saveAlertSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatementAlertSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementOverdue"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "mpesa-statement-controller"
+        ]
+      }
+    },
+    "/api/v1/payments/mpesa/statements/overdue": {
+      "get": {
+        "operationId": "MpesaStatement_overdue",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementOverdue"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "mpesa-statement-controller"
+        ]
+      }
+    },
+    "/api/v1/payments/mpesa/statements/posting-settings": {
+      "get": {
+        "operationId": "MpesaStatement_postingSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StatementPostingSettingsView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "mpesa-statement-controller"
+        ]
+      },
+      "put": {
+        "operationId": "MpesaStatement_savePostingSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatementPostingSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementPostingSettingsView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "mpesa-statement-controller"
+        ]
+      }
+    },
     "/api/v1/payments/mpesa/statements/{uploadId}": {
       "get": {
         "operationId": "MpesaStatement_get",
@@ -15446,6 +15717,37 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementDetail"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "mpesa-statement-controller"
+        ]
+      }
+    },
+    "/api/v1/payments/mpesa/statements/{uploadId}/post-from-statement": {
+      "post": {
+        "operationId": "MpesaStatement_postFromStatement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uploadId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

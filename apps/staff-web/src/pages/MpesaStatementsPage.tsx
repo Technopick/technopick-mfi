@@ -14,6 +14,10 @@ type Upload = Schemas["StatementUploadView"];
 type Detail = Schemas["StatementDetail"];
 type LineView = Schemas["StatementLineView"];
 type Rematch = Schemas["StatementRematch"];
+type PostingSettings = Schemas["StatementPostingSettingsView"];
+type Overdue = Schemas["StatementOverdue"];
+
+const CATEGORY_TEXT: Record<string, string> = { CHARGE: "M-Pesa charges", TRANSFER: "Transfers with the bank", FUNDING: "Funding from the bank" };
 
 const BASE = "/api/v1/payments/mpesa/statements";
 
@@ -300,9 +304,139 @@ function StatementView({ id, onChange }: { id: string; onChange: () => void }) {
         {open && <SignOff detail={detail} onChange={changed} />}
         {open && finance && <Withdraw detail={detail} onChange={changed} />}
       </Section>
+      <Postings detail={detail} canPost={open && finance} onChange={changed} />
       {u.status !== "WITHDRAWN" && <Exceptions detail={detail} canResolve={open && finance} onChange={changed} />}
       {u.status !== "WITHDRAWN" && <LedgerOnly detail={detail} />}
     </>
+  );
+}
+
+/** Charges, transfers and funding posted from this statement (ADR-0066). */
+function Postings({ detail, canPost, onChange }: { detail: Detail; canPost: boolean; onChange: (d: Detail) => void }) {
+  const api = useApi();
+  const action = useAction();
+  const u = detail.upload!;
+  const postings = detail.postings ?? [];
+  async function post() {
+    const d = await action.run(() => api.post<Detail>(`${BASE}/${u.uploadId}/post-from-statement`));
+    if (d) onChange(d);
+  }
+  if (!postings.length && !canPost) return null;
+  return (
+    <Section title="Posted from the statement" actions={canPost
+      ? <button type="button" disabled={action.busy} onClick={() => void post()}>Post charges and transfers</button> : undefined}>
+      <ProblemBox problem={action.error} />
+      {!postings.length ? <Empty>Nothing posted from this statement. Charges and bank transfers can be posted against the accounts set
+        under &quot;Posting from statements&quot;.</Empty> : (
+        <table>
+          <thead><tr><th>What</th><th className="num">Lines</th><th className="num">On the clearing account</th><th>Against</th>
+            <th>Posted by</th><th>Entry</th><th>Reversed</th></tr></thead>
+          <tbody>{postings.map((p) => (
+            <tr key={p.category}><td>{CATEGORY_TEXT[p.category ?? ""] ?? p.category}</td><td className="num">{p.lineCount}</td>
+              <td className="num">{formatAmount(p.amount ?? "0")}</td><td>{p.counterAccount}</td><td>{p.postedBy} {when(p.postedAt)}</td>
+              <td>{p.entryId && <Link to={`/ledger/entries/${p.entryId}`}>Entry</Link>}</td>
+              <td>{p.reversalEntryId ? <>by {p.reversedBy} <Link to={`/ledger/entries/${p.reversalEntryId}`}>Entry</Link></> : ""}</td></tr>
+          ))}</tbody>
+        </table>
+      )}
+      <p className="muted small">The person signing the day off reviews these with everything else. Withdrawing the statement reverses them.</p>
+    </Section>
+  );
+}
+
+/** Per M-Pesa account: where charges and bank transfers are posted, and whether that happens at upload. */
+function PostingSettingsSection() {
+  const api = useApi();
+  const { session } = useAuth();
+  const canEdit = hasAnyRole(session, "FINANCE");
+  const accounts = useLoad<Account[]>(`${BASE}/accounts`);
+  const settings = useLoad<PostingSettings[]>(`${BASE}/posting-settings`);
+  const action = useAction();
+  const [edit, setEdit] = useState<Record<string, { charges: string; bank: string; auto: boolean }>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  const keyOf = (a: { accountKind?: string; shortCode?: string }) => `${a.accountKind}-${a.shortCode}`;
+  async function save(a: Account) {
+    const e = edit[keyOf(a)];
+    if (!e) return;
+    const r = await action.run(() => api.put<PostingSettings>(`${BASE}/posting-settings`, {
+      accountKind: a.accountKind, shortCode: a.shortCode, chargesAccount: e.charges.trim(), bankAccount: e.bank.trim(), autoPost: e.auto }));
+    if (r) { setNotice(`Saved for ${a.accountKind} ${a.shortCode}.`); settings.reload(); }
+  }
+  return (
+    <Section title="Posting from statements">
+      <ProblemBox problem={action.error ?? settings.error ?? accounts.error} />
+      {notice && <p className="ok" role="status">{notice}</p>}
+      {!accounts.data?.length ? <Empty>No M-Pesa accounts.</Empty> : (
+        <table>
+          <thead><tr><th>Account</th><th>Clearing</th><th>M-Pesa charges (expense)</th><th>Bank (asset)</th><th>At upload</th><th /></tr></thead>
+          <tbody>{accounts.data.map((a) => {
+            const cur = settings.data?.find((x) => keyOf(x) === keyOf(a));
+            const e = edit[keyOf(a)] ?? { charges: cur?.chargesAccount ?? "", bank: cur?.bankAccount ?? "", auto: cur?.autoPost ?? false };
+            const set = (patch: Partial<typeof e>) => setEdit({ ...edit, [keyOf(a)]: { ...e, ...patch } });
+            return (
+              <tr key={keyOf(a)}>
+                <td>{a.accountKind} {a.shortCode}</td><td>{a.clearingAccount}</td>
+                <td>{canEdit ? <input aria-label={`Charges account for ${a.shortCode}`} value={e.charges} onChange={(ev) => set({ charges: ev.target.value })} />
+                  : cur?.chargesAccount ?? "not set"}</td>
+                <td>{canEdit ? <input aria-label={`Bank account for ${a.shortCode}`} value={e.bank} onChange={(ev) => set({ bank: ev.target.value })} />
+                  : cur?.bankAccount ?? "not set"}</td>
+                <td>{canEdit ? <label className="check"><input type="checkbox" checked={e.auto} onChange={(ev) => set({ auto: ev.target.checked })} />
+                  post automatically</label> : cur?.autoPost ? "automatic" : "on request"}</td>
+                <td>{canEdit && <button type="button" className="secondary" disabled={action.busy || !e.charges.trim() || !e.bank.trim()}
+                  onClick={() => void save(a)}>Save</button>}{cur && <span className="muted small"> set by {cur.setBy}</span>}</td>
+              </tr>
+            );
+          })}</tbody>
+        </table>
+      )}
+      <p className="muted small">Charge, transfer and funding lines are posted as one entry per kind, dated the statement date, between the
+        clearing account and the account named here, and linked to their lines. Automatic posting is off until you switch it on.</p>
+    </Section>
+  );
+}
+
+/** Statement days past the grace period with no signed-off statement (ADR-0066). */
+function OverdueSection() {
+  const api = useApi();
+  const { session } = useAuth();
+  const canEdit = hasAnyRole(session, "FINANCE");
+  const overdue = useLoad<Overdue>(`${BASE}/overdue`);
+  const action = useAction();
+  const [grace, setGrace] = useState("");
+  const [from, setFrom] = useState("");
+  const o = overdue.data;
+  async function save() {
+    const r = await action.run(() => api.put<Overdue>(`${BASE}/alert-settings`, {
+      graceDays: Number(grace || o?.graceDays || 2), trackFrom: (from || o?.trackFrom) || undefined }));
+    if (r) overdue.reload();
+  }
+  return (
+    <Section title={`Days not signed off${o ? ` (${o.days?.length ?? 0})` : ""}`}>
+      <ProblemBox problem={action.error ?? overdue.error} />
+      {overdue.loading && !o ? <Loading /> : o && (
+        <>
+          <p className="muted small">A day is overdue once {o.graceDays} more day(s) have closed after it without a signed-off statement
+            {o.trackFrom ? `, counting from ${o.trackFrom}` : ", counting from each account's first statement"}. Last closed day: {o.lastClosedDay ?? "none"}.</p>
+          {!o.days?.length ? <p className="ok">Every day is signed off within the grace period.</p> : (
+            <table className="compact">
+              <thead><tr><th>Day</th><th>Account</th><th>Statement</th></tr></thead>
+              <tbody>{o.days.map((d) => (
+                <tr key={`${d.accountKind}-${d.shortCode}-${d.statementDate}`}><td>{d.statementDate}</td><td>{d.accountKind} {d.shortCode}</td>
+                  <td>{d.uploadStatus ? "uploaded, not signed off" : "not uploaded"}</td></tr>
+              ))}</tbody>
+            </table>
+          )}
+          {canEdit && (
+            <div className="form">
+              <label>Grace (closed days)<input type="number" min={1} max={30} placeholder={String(o.graceDays)} value={grace}
+                onChange={(e) => setGrace(e.target.value)} /></label>
+              <label>Track from<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+              <button type="button" className="secondary" disabled={action.busy || (!grace && !from)} onClick={() => void save()}>Save alert settings</button>
+            </div>
+          )}
+        </>
+      )}
+    </Section>
   );
 }
 
@@ -316,6 +450,7 @@ export function MpesaStatementsPage() {
       <h1>M-Pesa statement reconciliation</h1>
       <p className="muted">Each day's M-Pesa statement is matched line by line to the payments and disbursements on the platform. What
         does not match is resolved, the clearing account is compared with the statement balance, and a second person signs the day off.</p>
+      <OverdueSection />
       {hasAnyRole(session, "FINANCE") && <UploadSection onUploaded={(d) => { list.reload(); setParams({ id: d.upload!.uploadId! }); }} />}
       {id && <StatementView key={id} id={id} onChange={() => list.reload()} />}
       <Section title="Statements">
@@ -335,6 +470,7 @@ export function MpesaStatementsPage() {
           </table>
         )}
       </Section>
+      <PostingSettingsSection />
     </>
   );
 }
