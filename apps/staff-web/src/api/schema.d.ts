@@ -3556,6 +3556,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/savings/rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SavingsRate_products"];
+        put?: never;
+        post: operations["SavingsRate_propose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/rates/{rateId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SavingsRate_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/rates/{rateId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SavingsRate_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/rates/{rateId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SavingsRate_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/savings/statements/verify": {
         parameters: {
             query?: never;
@@ -3582,6 +3646,70 @@ export interface paths {
         get: operations["Statement_byReference"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/tax-exemptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SavingsRate_exemptions"];
+        put?: never;
+        post: operations["SavingsRate_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/tax-exemptions/{exemptionId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SavingsRate_approveExemption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/tax-exemptions/{exemptionId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SavingsRate_rejectExemption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/savings/tax-exemptions/{exemptionId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SavingsRate_revokeExemption"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6410,6 +6538,53 @@ export interface components {
             productName?: string;
             status?: string;
         };
+        SavingsProductRatesView: {
+            flatMinBalance?: string;
+            flatRate?: string;
+            interestGlsSet?: boolean;
+            productCode?: string;
+            productName?: string;
+            schedules?: components["schemas"]["SavingsRateScheduleView"][];
+            withholdingTaxRate?: string;
+        };
+        SavingsRateProposalRequest: {
+            /** Format: date */
+            effectiveFrom: string;
+            productCode: string;
+            reason: string;
+            tiers: components["schemas"]["SavingsRateTierRequest"][];
+        };
+        SavingsRateReasonRequest: {
+            reason?: string;
+        };
+        SavingsRateScheduleView: {
+            cancelReason?: string;
+            cancelledBy?: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            decidedBy?: string;
+            decisionReason?: string;
+            /** Format: date */
+            effectiveFrom?: string;
+            inForce?: boolean;
+            productCode?: string;
+            /** Format: uuid */
+            rateId?: string;
+            reason?: string;
+            /** Format: date-time */
+            requestedAt?: string;
+            requestedBy?: string;
+            status?: string;
+            tiers?: components["schemas"]["SavingsRateTier"][];
+        };
+        SavingsRateTier: {
+            minBalance?: string;
+            rate?: string;
+        };
+        SavingsRateTierRequest: {
+            minBalance: string;
+            rate: string;
+        };
         SavingsStatement: {
             accountNumber?: string;
             closingBalance?: string;
@@ -7064,6 +7239,38 @@ export interface components {
         };
         SupervisorNote: {
             reason?: string;
+        };
+        TaxExemptionRequest: {
+            certificateRef: string;
+            customerNumber: string;
+            reason: string;
+            /** Format: date */
+            validFrom: string;
+            /** Format: date */
+            validTo?: string;
+        };
+        TaxExemptionView: {
+            certificateRef?: string;
+            customerNumber?: string;
+            decidedBy?: string;
+            decisionReason?: string;
+            exemptToday?: boolean;
+            /** Format: uuid */
+            exemptionId?: string;
+            memberName?: string;
+            reason?: string;
+            /** Format: date-time */
+            requestedAt?: string;
+            requestedBy?: string;
+            revokeReason?: string;
+            revokedBy?: string;
+            /** Format: date */
+            revokedOn?: string;
+            status?: string;
+            /** Format: date */
+            validFrom?: string;
+            /** Format: date */
+            validTo?: string;
         };
         TellerDecision: {
             reason?: string;
@@ -13287,6 +13494,128 @@ export interface operations {
             };
         };
     };
+    SavingsRate_products: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavingsProductRatesView"][];
+                };
+            };
+        };
+    };
+    SavingsRate_propose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavingsRateProposalRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavingsRateScheduleView"];
+                };
+            };
+        };
+    };
+    SavingsRate_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SavingsRateReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavingsRateScheduleView"];
+                };
+            };
+        };
+    };
+    SavingsRate_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavingsRateReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavingsRateScheduleView"];
+                };
+            };
+        };
+    };
+    SavingsRate_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavingsRateReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavingsRateScheduleView"];
+                };
+            };
+        };
+    };
     Statement_verify: {
         parameters: {
             query?: never;
@@ -13329,6 +13658,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatementIssue"];
+                };
+            };
+        };
+    };
+    SavingsRate_exemptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxExemptionView"][];
+                };
+            };
+        };
+    };
+    SavingsRate_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxExemptionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxExemptionView"];
+                };
+            };
+        };
+    };
+    SavingsRate_approveExemption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exemptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SavingsRateReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxExemptionView"];
+                };
+            };
+        };
+    };
+    SavingsRate_rejectExemption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exemptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavingsRateReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxExemptionView"];
+                };
+            };
+        };
+    };
+    SavingsRate_revokeExemption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exemptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavingsRateReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxExemptionView"];
                 };
             };
         };

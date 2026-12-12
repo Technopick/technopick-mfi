@@ -15,6 +15,7 @@ export const NAV: { to: string; label: string; roles: string[] }[] = [
   { to: "/suspense", label: "Suspense", roles: ["OPERATIONS", "SUPERVISOR"] },
   { to: "/shares", label: "Member shares", roles: ["TELLER", "LOAN_OFFICER", "BRANCH_MANAGER", "OPERATIONS", "SUPERVISOR", "FINANCE"] },
   { to: "/fixed-deposits", label: "Fixed deposits", roles: ["TELLER", "LOAN_OFFICER", "BRANCH_MANAGER", "OPERATIONS", "SUPERVISOR", "FINANCE"] },
+  { to: "/savings-rates", label: "Savings rates", roles: ["FINANCE", "SUPERVISOR", "OPERATIONS"] },
   { to: "/member-exits", label: "Members leaving", roles: ["TELLER", "LOAN_OFFICER", "BRANCH_MANAGER", "OPERATIONS", "SUPERVISOR", "FINANCE"] },
   { to: "/account-closures", label: "Account closures", roles: ["TELLER", "BRANCH_MANAGER", "SUPERVISOR"] },
   { to: "/statements/check", label: "Check a statement", roles: ["TELLER", "LOAN_OFFICER", "OPERATIONS", "BRANCH_MANAGER", "SUPERVISOR"] },

@@ -1,4 +1,5 @@
 import { RecurringJournalsPage } from "./pages/RecurringJournalsPage";
+import { SavingsRatesPage } from "./pages/SavingsRatesPage";
 import type { RouteObject } from "react-router";
 import { Layout } from "./components/Layout";
 import { ApplicationPage, ApplicationsPage, NewApplicationPage } from "./pages/ApplicationsPage";
@@ -59,6 +60,7 @@ export const routes: RouteObject[] = [
       { path: "shares", element: <SharesPage /> },
       { path: "dividends", element: <DividendsPage /> },
       { path: "fixed-deposits", element: <FixedDepositsPage /> },
+      { path: "savings-rates", element: <SavingsRatesPage /> },
       { path: "member-exits", element: <MemberExitsPage /> },
       { path: "account-closures", element: <AccountClosuresPage /> },
       { path: "statements/check", element: <StatementCheckPage /> },

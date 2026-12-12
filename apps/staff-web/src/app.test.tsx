@@ -1713,7 +1713,7 @@ describe("screens", () => {
     await userEvent.click(screen.getByRole("link", { name: "savings-interest:x:2026-11-30" }));
     expect(await screen.findByText("2000000014")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Loan limits", "Guarantor calls", "Member shares", "Fixed deposits", "Members leaving", "General ledger", "Prudential returns",
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Loan limits", "Guarantor calls", "Member shares", "Fixed deposits", "Savings rates", "Members leaving", "General ledger", "Prudential returns",
       "SASRA returns", "Statement forms", "M-Pesa statements", "B2C float", "Provisioning", "Year-end close", "Appropriations", "Dividends"]);
   });
 
@@ -2065,6 +2065,67 @@ describe("screens", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Activate" }));
     expect((await screen.findByRole("status")).textContent).toContain("end of day posts it on each date");
     expect(screen.getByText("Every scheduled journal and reversal was posted.")).toBeTruthy();
+  });
+  it("lets finance propose a tiered savings rate from a date, another person approve it, and manage tax exemptions", async () => {
+    const pending = { rateId: "r-1", productCode: "SAVP", effectiveFrom: "2027-01-01", reason: "Board resolution 7 of 2026",
+      status: "PENDING", tiers: [{ minBalance: "0", rate: "2" }, { minBalance: "10000", rate: "7.3" }], requestedBy: "user:fin-1",
+      requestedAt: "2026-12-12T08:00:00Z", inForce: false };
+    const product = { productCode: "SAVP", productName: "Member savings", flatRate: "6", flatMinBalance: "1000", withholdingTaxRate: "15",
+      interestGlsSet: true, schedules: [pending] };
+    const exemption = { exemptionId: "x-1", customerNumber: "CU26-0009821", memberName: "Member Rates", certificateRef: "KRA-EXM-1",
+      reason: "Registered charity exemption", validFrom: "2026-12-12", status: "PENDING", requestedBy: "user:fin-1",
+      requestedAt: "2026-12-12T08:00:00Z", exemptToday: false };
+    const fin = fakeApi({
+      "GET /api/v1/savings/rates": () => [product],
+      "GET /api/v1/savings/tax-exemptions": () => [exemption],
+      "POST /api/v1/savings/rates": () => pending,
+      "POST /api/v1/savings/tax-exemptions": () => exemption,
+    });
+    renderAt("/savings-rates", session("fin-1", "FINANCE"), fin.api);
+    expect(await screen.findByText(/2% from 0; 7.3% from 10000/)).toBeTruthy();
+    expect(screen.getAllByText("Your own request - a colleague must decide.")).toHaveLength(2);
+    await userEvent.selectOptions(screen.getByLabelText("Product"), "SAVP");
+    await userEvent.type(screen.getByLabelText("Effective from"), "2027-01-01");
+    await userEvent.type(screen.getByLabelText("Reason"), "Board resolution 7 of 2026");
+    await userEvent.type(screen.getByLabelText("Rate 1"), "2");
+    await userEvent.click(screen.getByRole("button", { name: "Add tier" }));
+    await userEvent.type(screen.getByLabelText("Minimum balance 2"), "500");
+    await userEvent.type(screen.getByLabelText("Rate 2"), "7.3");
+    await userEvent.clear(screen.getByLabelText("Minimum balance 1"));
+    await userEvent.type(screen.getByLabelText("Minimum balance 1"), "600");
+    expect((screen.getByRole("button", { name: "Propose rate change" }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.clear(screen.getByLabelText("Minimum balance 1"));
+    await userEvent.type(screen.getByLabelText("Minimum balance 1"), "0");
+    await userEvent.click(screen.getByRole("button", { name: "Propose rate change" }));
+    expect((await screen.findByRole("status")).textContent).toContain("Rate change for SAVP from 2027-01-01 proposed");
+    expect(fin.calls.find((c) => c.method === "POST")?.body).toMatchObject({ productCode: "SAVP", effectiveFrom: "2027-01-01",
+      tiers: [{ minBalance: "0", rate: "2" }, { minBalance: "500", rate: "7.3" }] });
+    await userEvent.type(screen.getByLabelText("Member number"), "CU26-0009821");
+    await userEvent.type(screen.getByLabelText("Certificate reference"), "KRA-EXM-1");
+    await userEvent.type(screen.getByLabelText("Valid from"), "2026-12-12");
+    await userEvent.type(screen.getByLabelText("Exemption reason"), "Registered charity exemption");
+    await userEvent.click(screen.getByRole("button", { name: "Request exemption" }));
+    expect((await screen.findByRole("status")).textContent).toContain("Exemption for CU26-0009821 requested");
+
+    cleanup();
+    const sup = fakeApi({
+      "GET /api/v1/savings/rates": () => [product],
+      "GET /api/v1/savings/tax-exemptions": () => [{ ...exemption, status: "ACTIVE", decidedBy: "user:sup-1", exemptToday: true }],
+      "POST /api/v1/savings/rates/r-1/approve": () => ({ ...pending, status: "APPROVED", decidedBy: "user:sup-1" }),
+      "POST /api/v1/savings/tax-exemptions/x-1/revoke": () => ({ ...exemption, status: "REVOKED", revokedOn: "2026-12-12" }),
+    });
+    renderAt("/savings-rates", session("sup-1", "SUPERVISOR"), sup.api);
+    expect(screen.queryByRole("button", { name: "Propose rate change" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Request exemption" })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    expect((await screen.findByRole("status")).textContent).toContain("it applies from 2027-01-01");
+    expect(screen.getByText("exempt today", { exact: false })).toBeTruthy();
+    const revoke = screen.getByRole("button", { name: "Revoke" }) as HTMLButtonElement;
+    expect(revoke.disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText("Reason to revoke CU26-0009821"), "Certificate withdrawn");
+    await userEvent.click(revoke);
+    expect((await screen.findByRole("status")).textContent).toContain("tax applies to CU26-0009821 from today");
+    expect(sup.calls.find((c) => c.path.endsWith("/revoke"))?.body).toMatchObject({ reason: "Certificate withdrawn" });
   });
   it("lists M-Pesa statement days not signed off, saves posting settings, and posts charges from a statement", async () => {
     const B = "/api/v1/payments/mpesa/statements";
