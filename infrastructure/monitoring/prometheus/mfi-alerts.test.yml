@@ -289,3 +289,22 @@ tests:
             exp_annotations:
               summary: "WAL archiving is on but no base backup has ever reported success: nothing can be restored to a point in time"
               runbook: docs/operations/runbooks/windows-server.md#point-in-time-recovery
+
+  # M-Pesa statements: days not signed off within the grace period warn after an hour.
+  - interval: 1m
+    input_series:
+      - series: 'mfi_mpesa_statement_days_overdue{job="mfi-core",instance="core-1",tenant="SACCO-A"}'
+        values: '0x10 2x80'
+      - series: 'mfi_mpesa_statement_days_overdue{job="mfi-core",instance="core-1",tenant="SACCO-B"}'
+        values: '0x90'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: MfiMpesaStatementOverdue
+        exp_alerts: []
+      - eval_time: 75m
+        alertname: MfiMpesaStatementOverdue
+        exp_alerts:
+          - exp_labels: {severity: warning, tenant: SACCO-A}
+            exp_annotations:
+              summary: "SACCO-A: 2 M-Pesa statement day(s) not signed off within the grace period"
+              runbook: docs/operations/runbooks/monitoring.md#mfimpesastatementoverdue

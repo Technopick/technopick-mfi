@@ -43,6 +43,7 @@ Rules: `infrastructure/monitoring/prometheus/mfi-alerts.yml` (unit-tested in CI 
 | `mfi_outbox_unpublished`, `mfi_outbox_oldest_unpublished_seconds` | events waiting to be published |
 | `mfi_sms_overdue`, `mfi_sms_failed_24h` | SMS overdue by 15 minutes; SMS failed in the last day |
 | `mfi_b2c_outcome_unknown` | M-Pesa loan payouts with no outcome after 15 minutes |
+| `mfi_mpesa_statement_days_overdue` | M-Pesa statement days past the grace period with no signed-off statement (ADR-0066) |
 | `mfi_audit_chain_broken`, `mfi_audit_chain_links` | 1 when a tenant's audit chain does not verify; its length |
 | `mfi_ops_snapshot_last_success_seconds` | when the figures were last read (no tenant label) |
 | `mfi_backup_last_success_timestamp_seconds` | from `mfi-backup.sh` via node_exporter (label `database`) |
@@ -81,6 +82,13 @@ the application.
 A loan payout went to M-Pesa and no result came back for 45 minutes. The system asks M-Pesa
 automatically (ADR-0039); if it still has no answer, operations uses the B2C close-out page. Do not
 pay the member again until the first payout is known to have failed.
+
+### MfiMpesaStatementOverdue
+One or more M-Pesa accounts have days, older than the grace period (2 closed days by default), whose
+statement has not been uploaded or not signed off. The M-Pesa statements page lists them under
+"Days not signed off". Finance downloads the day's statement from the M-Pesa portal and uploads it; a
+second person signs it off once its exceptions are resolved. A day that will never have a statement
+(the account was not yet in use) is excluded by setting "track from" on that page.
 
 ### MfiAuditChainBroken
 **Critical: possible tampering.** A tenant's audit trail no longer verifies from a given link: a row

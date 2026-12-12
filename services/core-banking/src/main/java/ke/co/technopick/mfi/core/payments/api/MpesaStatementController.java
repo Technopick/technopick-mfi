@@ -18,11 +18,15 @@ import ke.co.technopick.mfi.core.payments.application.MpesaStatementService.Stat
 import ke.co.technopick.mfi.core.payments.application.MpesaStatementService.StatementLineView;
 import ke.co.technopick.mfi.core.payments.application.MpesaStatementService.StatementRematch;
 import ke.co.technopick.mfi.core.payments.application.MpesaStatementService.StatementUploadView;
+import ke.co.technopick.mfi.core.payments.application.StatementPostingService;
+import ke.co.technopick.mfi.core.payments.application.StatementPostingService.StatementOverdue;
+import ke.co.technopick.mfi.core.payments.application.StatementPostingService.StatementPostingSettingsView;
 import ke.co.technopick.mfi.core.payments.domain.MpesaStatement.AccountKind;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -51,12 +55,52 @@ public class MpesaStatementController {
 
     public record StatementWithdrawRequest(@NotBlank @Size(min = 10, max = 500) String reason) { }
 
+    public record StatementPostingSettingsRequest(@NotNull AccountKind accountKind,
+                                                  @NotBlank @Pattern(regexp = "^[0-9]{5,10}$") String shortCode,
+                                                  @NotBlank @Size(max = 40) String chargesAccount,
+                                                  @NotBlank @Size(max = 40) String bankAccount, boolean autoPost) { }
+
+    public record StatementAlertSettingsRequest(@NotNull @Min(1) @Max(30) Integer graceDays, LocalDate trackFrom) { }
+
     private final MpesaStatementService statements;
+    private final StatementPostingService postings;
     private final CurrentCaller caller;
 
-    public MpesaStatementController(MpesaStatementService statements, CurrentCaller caller) {
+    public MpesaStatementController(MpesaStatementService statements, StatementPostingService postings, CurrentCaller caller) {
         this.statements = statements;
+        this.postings = postings;
         this.caller = caller;
+    }
+
+    @GetMapping("/posting-settings")
+    @PreAuthorize("hasAnyRole('FINANCE', 'SUPERVISOR')")
+    public List<StatementPostingSettingsView> postingSettings() {
+        return postings.settings(caller.tenantId());
+    }
+
+    @PutMapping(path = "/posting-settings", consumes = "application/json")
+    @PreAuthorize("hasRole('FINANCE')")
+    public StatementPostingSettingsView savePostingSettings(@Valid @RequestBody StatementPostingSettingsRequest r) {
+        return postings.saveSettings(caller.tenantId(), r.accountKind(), r.shortCode(), r.chargesAccount().strip(),
+                r.bankAccount().strip(), r.autoPost(), caller.actor());
+    }
+
+    @GetMapping("/overdue")
+    @PreAuthorize("hasAnyRole('FINANCE', 'SUPERVISOR', 'OPERATIONS')")
+    public StatementOverdue overdue() {
+        return postings.overdue(caller.tenantId());
+    }
+
+    @PutMapping(path = "/alert-settings", consumes = "application/json")
+    @PreAuthorize("hasRole('FINANCE')")
+    public StatementOverdue saveAlertSettings(@Valid @RequestBody StatementAlertSettingsRequest r) {
+        return postings.saveAlertSettings(caller.tenantId(), r.graceDays(), r.trackFrom(), caller.actor());
+    }
+
+    @PostMapping("/{uploadId}/post-from-statement")
+    @PreAuthorize("hasRole('FINANCE')")
+    public StatementDetail postFromStatement(@PathVariable UUID uploadId) {
+        return statements.postFromStatement(caller.tenantId(), uploadId, caller.actor());
     }
 
     @GetMapping("/accounts")

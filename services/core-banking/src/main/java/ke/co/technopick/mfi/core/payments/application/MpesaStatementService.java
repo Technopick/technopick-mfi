@@ -32,7 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
  * disbursement the platform recorded; everything else is an exception that finance resolves by
  * linking the ledger entries that account for it (charges, transfers to the bank) or by a written
  * explanation. A second person signs the day off once nothing is open; the database re-derives the
- * ledger figures at sign-off.
+ * ledger figures at sign-off. Charges and bank transfers can be posted from the statement itself
+ * against accounts finance configured (ADR-0066).
  */
 @Service
 public class MpesaStatementService {
@@ -59,7 +60,8 @@ public class MpesaStatementService {
     public record StatementCheck(boolean live, String ledgerBalance, String difference, int ledgerOnlyCount,
                                  String ledgerOnlyAmount, List<StatementLedgerItem> ledgerOnly) { }
 
-    public record StatementDetail(StatementUploadView upload, StatementCheck check) { }
+    public record StatementDetail(StatementUploadView upload, StatementCheck check,
+                                  List<StatementPostingService.StatementPostingView> postings) { }
 
     public record StatementRematch(int matched, int stillOpen) { }
 
@@ -68,11 +70,13 @@ public class MpesaStatementService {
     private final JdbcClient jdbc;
     private final JdbcTemplate template;
     private final TenantSession session;
+    private final StatementPostingService postings;
 
-    public MpesaStatementService(JdbcClient jdbc, JdbcTemplate template, TenantSession session) {
+    public MpesaStatementService(JdbcClient jdbc, JdbcTemplate template, TenantSession session, StatementPostingService postings) {
         this.jdbc = jdbc;
         this.template = template;
         this.session = session;
+        this.postings = postings;
     }
 
     @Transactional(readOnly = true)
@@ -145,7 +149,20 @@ public class MpesaStatementService {
                 VALUES (tenancy.current_tenant(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, rows, types);
         match(id, kind);
+        // Charges and bank transfers are posted at once when finance switched that on for the account (ADR-0066).
+        if (postings.autoPost(kind, shortCode)) {
+            postings.post(id, actor, false);
+        }
         return detail(id);
+    }
+
+    /** Posts the open charge, transfer and funding lines of an open statement against the configured accounts (ADR-0066). */
+    @Transactional
+    public StatementDetail postFromStatement(UUID tenantId, UUID uploadId, String actor) {
+        session.bind(tenantId);
+        lockOpen(uploadId);
+        postings.post(uploadId, actor, true);
+        return detail(uploadId);
     }
 
     @Transactional
@@ -280,6 +297,8 @@ public class MpesaStatementService {
     public StatementDetail withdraw(UUID tenantId, UUID uploadId, String reason, String actor) {
         session.bind(tenantId);
         lockOpen(uploadId);
+        // Charges and transfers posted from this statement come out again first (ADR-0066).
+        postings.reverseAll(uploadId, actor);
         jdbc.sql("UPDATE payments.statement_line SET active = false WHERE upload_id = :id AND active").param("id", uploadId).update();
         jdbc.sql("""
                 UPDATE payments.statement_upload SET status = 'WITHDRAWN', withdrawn_by = :actor, withdrawn_at = clock_timestamp(),
@@ -338,7 +357,7 @@ public class MpesaStatementService {
                     u.ledgerOnlyAmount(), ledgerOnly(uploadId));
             default -> null;
         };
-        return new StatementDetail(u, c);
+        return new StatementDetail(u, c, postings.postings(uploadId));
     }
 
     private StatementCheck check(UUID uploadId, LocalDate date, String clearing, String closing) {

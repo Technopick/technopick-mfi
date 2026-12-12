@@ -89,6 +89,13 @@ groups:
         annotations:
           summary: "{{ $labels.tenant }}: {{ $value }} M-Pesa loan payout(s) with no outcome for over 45 minutes"
           runbook: docs/operations/runbooks/monitoring.md#mfib2coutcomeunknown
+      - alert: MfiMpesaStatementOverdue
+        expr: max by (tenant) (mfi_mpesa_statement_days_overdue) > 0
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.tenant }}: {{ $value }} M-Pesa statement day(s) not signed off within the grace period"
+          runbook: docs/operations/runbooks/monitoring.md#mfimpesastatementoverdue
       - alert: MfiAuditChainBroken
         expr: max by (tenant) (mfi_audit_chain_broken) == 1
         labels: {severity: critical}
