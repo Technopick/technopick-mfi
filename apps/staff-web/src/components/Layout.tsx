@@ -39,6 +39,7 @@ export const NAV: { to: string; label: string; roles: string[] }[] = [
   { to: "/audit", label: "Audit trail", roles: ["SUPERVISOR"] },
   { to: "/end-of-day", label: "End of day", roles: ["OPERATIONS", "BRANCH_MANAGER", "SUPERVISOR"] },
   { to: "/calendar", label: "Calendar", roles: ["OPERATIONS", "BRANCH_MANAGER", "SUPERVISOR"] },
+  { to: "/cash-orders", label: "Cash orders", roles: ["BRANCH_MANAGER", "OPERATIONS", "SUPERVISOR", "FINANCE"] },
 ];
 
 export function Layout() {

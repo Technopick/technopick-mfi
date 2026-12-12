@@ -156,7 +156,7 @@ class CashOrderIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.configured").value(true));
 
         // Bank 10,000.00: asked by the branch manager, approved by operations, sealed and sent, confirmed by finance.
-        send(MANAGER, "/cash-orders", order("o-1", "TO_BANK", start.add(BigDecimal.ONE).toPlainString()), 409);
+        send(MANAGER, "/cash-orders", order("o-1", "TO_BANK", start.add(BigDecimal.ONE).setScale(2, java.math.RoundingMode.UNNECESSARY).toPlainString()), 409);
         String asked = send(MANAGER, "/cash-orders", order("o-2", "TO_BANK", "10000"), 200);
         String id = JsonPath.read(asked, "$.orderId");
         assertEquals("REQUESTED", JsonPath.read(asked, "$.status"));

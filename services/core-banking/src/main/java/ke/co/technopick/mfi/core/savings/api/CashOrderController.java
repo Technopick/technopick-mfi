@@ -11,7 +11,7 @@ import ke.co.technopick.mfi.core.identity.api.CurrentCaller;
 import ke.co.technopick.mfi.core.savings.application.CashOrderService;
 import ke.co.technopick.mfi.core.savings.application.CashOrderService.CashOrderSettingsView;
 import ke.co.technopick.mfi.core.savings.application.CashOrderService.CashOrderView;
-import ke.co.technopick.mfi.core.savings.application.CashOrderService.Direction;
+import ke.co.technopick.mfi.core.savings.application.CashOrderService.CashOrderDirection;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,7 +35,7 @@ public class CashOrderController {
                                            @NotBlank @Size(max = 40) String bankAccount) { }
 
     public record CashOrderRequest(@NotBlank @Size(max = 80) String idempotencyKey, @NotBlank @Size(max = 16) String branchCode,
-                                   @Pattern(regexp = "[A-Z]{3}") String currency, @NotNull Direction direction,
+                                   @Pattern(regexp = "[A-Z]{3}") String currency, @NotNull CashOrderDirection direction,
                                    @NotBlank @Size(max = 20) String amount, @NotBlank @Size(min = 10, max = 300) String reason) { }
 
     public record CashOrderNote(@Size(max = 300) String reason) { }

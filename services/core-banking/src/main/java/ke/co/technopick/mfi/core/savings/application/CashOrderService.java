@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CashOrderService {
 
-    public enum Direction { TO_BANK, FROM_BANK }
+    public enum CashOrderDirection { TO_BANK, FROM_BANK }
 
     public record CashOrderSettingsView(String cashInTransitAccount, String bankAccount, String updatedBy, OffsetDateTime updatedAt,
                                         boolean configured, String inTransit) { }
@@ -108,7 +108,7 @@ public class CashOrderService {
     }
 
     @Transactional
-    public CashOrderView request(UUID tenantId, String idempotencyKey, String branchCode, String currency, Direction direction,
+    public CashOrderView request(UUID tenantId, String idempotencyKey, String branchCode, String currency, CashOrderDirection direction,
                                  String amount, String reason, String actor) {
         session.bind(tenantId);
         Optional<CashOrderView> replay = jdbc.sql(VIEW + " WHERE o.idempotency_key = :k").param("k", idempotencyKey)
@@ -133,7 +133,7 @@ public class CashOrderService {
                  WHERE branch_code = :b AND currency = :c
                 """).param("b", branchCode).param("c", ccy).query(BigDecimal.class).optional()
             .orElseThrow(() -> new NotFoundException("no " + ccy + " vault at branch " + branchCode));
-        if (direction == Direction.TO_BANK && value.compareTo(vault) > 0) {
+        if (direction == CashOrderDirection.TO_BANK && value.compareTo(vault) > 0) {
             throw new ConflictException("the " + branchCode + " vault holds " + m(vault) + "; it cannot bank " + amount);
         }
         if (jdbc.sql("""
@@ -201,13 +201,13 @@ public class CashOrderService {
         String ref = reference(reference, "the cash-in-transit seal or bank withdrawal reference");
         String vaultGl = vaultGl(o);
         Money amount = money(o);
-        if (Direction.valueOf(o.direction()) == Direction.TO_BANK && amount.amount().compareTo(new BigDecimal(o.vaultCash())) > 0) {
+        if (CashOrderDirection.valueOf(o.direction()) == CashOrderDirection.TO_BANK && amount.amount().compareTo(new BigDecimal(o.vaultCash())) > 0) {
             throw new ConflictException("the " + o.branchCode() + " vault holds " + o.vaultCash() + "; it cannot send " + o.amount());
         }
         record Accounts(String cit, String bank) { }
         Accounts a = jdbc.sql("SELECT gl_cash_in_transit, gl_bank FROM savings.cash_order WHERE order_id = :id").param("id", orderId)
             .query((rs, i) -> new Accounts(rs.getString(1), rs.getString(2))).single();
-        String from = Direction.valueOf(o.direction()) == Direction.TO_BANK ? vaultGl : a.bank();
+        String from = CashOrderDirection.valueOf(o.direction()) == CashOrderDirection.TO_BANK ? vaultGl : a.bank();
         UUID entry = post(tenantId, o, "DISPATCH", a.cit(), from, amount, actor);
         jdbc.sql("""
                 UPDATE savings.cash_order SET status = 'DISPATCHED', dispatched_by = :a, dispatch_date = :d, dispatch_reference = :r,
@@ -232,7 +232,7 @@ public class CashOrderService {
         record Accounts(String cit, String bank) { }
         Accounts a = jdbc.sql("SELECT gl_cash_in_transit, gl_bank FROM savings.cash_order WHERE order_id = :id").param("id", orderId)
             .query((rs, i) -> new Accounts(rs.getString(1), rs.getString(2))).single();
-        String to = Direction.valueOf(o.direction()) == Direction.TO_BANK ? a.bank() : vaultGl(o);
+        String to = CashOrderDirection.valueOf(o.direction()) == CashOrderDirection.TO_BANK ? a.bank() : vaultGl(o);
         UUID entry = post(tenantId, o, "RECEIVE", to, a.cit(), money(o), actor);
         jdbc.sql("""
                 UPDATE savings.cash_order SET status = 'RECEIVED', received_by = :a, receive_date = :d, receive_reference = :r,

@@ -747,6 +747,52 @@ describe("screens", () => {
     expect(screen.getByRole("button", { name: "Request refund to savings" })).toBeTruthy();
   });
 
+  it("lets a branch manager bank vault cash, operations approve it, and a different person confirm it arrived", async () => {
+    const settingsSet = { cashInTransitAccount: "1190-CASH-IN-TRANSIT", bankAccount: "1050-BANK", configured: true, inTransit: "0.00" };
+    const order = { orderId: "o-1", branchCode: "NBO01", currency: "KES", direction: "TO_BANK", amount: "10000.00",
+      reason: "Vault above its insured limit", status: "REQUESTED", requestedBy: "user:bm-1", requestedAt: "2026-11-29T08:00:00Z",
+      vaultCash: "80000.00" };
+    const bm = fakeApi({
+      "GET /api/v1/savings/cash-order-settings": () => settingsSet,
+      "GET /api/v1/savings/cash-orders": () => [],
+      "POST /api/v1/savings/cash-orders": () => order,
+    });
+    renderAt("/cash-orders", session("bm-1", "BRANCH_MANAGER"), bm.api);
+    await userEvent.type(await screen.findByLabelText("Branch"), "NBO01");
+    await userEvent.type(screen.getByLabelText("Amount"), "10000");
+    await userEvent.type(screen.getByLabelText("Reason"), "Vault above its insured limit");
+    await userEvent.click(screen.getByRole("button", { name: "Ask for cash order" }));
+    expect((await screen.findByRole("status")).textContent).toContain("operations or a supervisor must approve it");
+    expect(bm.calls.find((c) => c.method === "POST")?.body).toEqual({ idempotencyKey: expect.any(String), branchCode: "NBO01",
+      direction: "TO_BANK", amount: "10000", reason: "Vault above its insured limit" });
+
+    cleanup();
+    const ops = fakeApi({
+      "GET /api/v1/savings/cash-order-settings": () => settingsSet,
+      "GET /api/v1/savings/cash-orders": () => [order, { ...order, orderId: "o-2", direction: "FROM_BANK", status: "DISPATCHED",
+        dispatchedBy: "user:ops-1", dispatchDate: "2026-11-29", dispatchReference: "WDL-777" }],
+      "POST /api/v1/savings/cash-orders/o-1/approve": () => ({ ...order, status: "APPROVED", decidedBy: "user:ops-1" }),
+    });
+    renderAt("/cash-orders", session("ops-1", "OPERATIONS"), ops.api);
+    await userEvent.click(await screen.findByRole("button", { name: "Approve order" }));
+    expect((await screen.findByRole("status")).textContent).toContain("it can now be dispatched");
+    expect(screen.getByText("You dispatched it; someone else confirms it arrived.")).toBeTruthy();
+
+    cleanup();
+    const fin = fakeApi({
+      "GET /api/v1/savings/cash-order-settings": () => ({ configured: false, inTransit: "0.00" }),
+      "GET /api/v1/savings/cash-orders": () => [],
+      "PUT /api/v1/savings/cash-order-settings": () => settingsSet,
+    });
+    renderAt("/cash-orders", session("fin-1", "FINANCE"), fin.api);
+    await userEvent.type(await screen.findByLabelText("Cash-in-transit account"), "1190-CASH-IN-TRANSIT");
+    await userEvent.type(screen.getByLabelText("Bank account"), "1050-BANK");
+    await userEvent.click(screen.getByRole("button", { name: "Save accounts" }));
+    expect((await screen.findByRole("status")).textContent).toContain("Cash order accounts saved.");
+    expect(fin.calls.find((c) => c.method === "PUT")?.body).toEqual({ cashInTransitAccount: "1190-CASH-IN-TRANSIT", bankAccount: "1050-BANK" });
+    expect(screen.queryByRole("button", { name: "Ask for cash order" })).toBeNull();
+  });
+
   it("lets operations ask for an M-Pesa refund of loan credit, and finance record its payment", async () => {
     const closed = { loanNumber: "LN26-0000008", status: "CLOSED", currency: "KES", creditHeld: "600.00", canSettle: false };
     const mpesa = { refundId: "r-9", loanNumber: "LN26-0000008", amount: "600.00", currency: "KES", method: "MPESA",
@@ -1808,7 +1854,7 @@ describe("screens", () => {
     expect(await screen.findByText("2000000014")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Loan limits", "Guarantor calls", "Member shares", "Fixed deposits", "Savings rates", "Members leaving", "Credit refunds", "Reschedules", "General ledger", "Prudential returns",
-      "SASRA returns", "Statement forms", "M-Pesa statements", "B2C float", "Provisioning", "Year-end close", "Appropriations", "Dividends"]);
+      "SASRA returns", "Statement forms", "M-Pesa statements", "B2C float", "Provisioning", "Year-end close", "Appropriations", "Dividends", "Cash orders"]);
   });
 
   it("flags control accounts that do not match their records", async () => {
