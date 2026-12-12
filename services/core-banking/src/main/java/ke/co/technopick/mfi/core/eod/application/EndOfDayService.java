@@ -19,6 +19,7 @@ import ke.co.technopick.mfi.core.savings.application.SavingsInterestService.Accr
 import ke.co.technopick.mfi.core.savings.application.SavingsInterestService.PostingResult;
 import ke.co.technopick.mfi.core.savings.domain.SavingsInterest;
 import ke.co.technopick.mfi.core.tenancy.persistence.TenantSession;
+import ke.co.technopick.mfi.core.accounting.application.RecurringJournalService;
 import ke.co.technopick.mfi.core.termdeposits.application.FixedDepositEndOfDayStep;
 import ke.co.technopick.mfi.core.termdeposits.application.FixedDepositService.ClosureResult;
 import ke.co.technopick.mfi.core.notification.application.NotificationService;
@@ -32,7 +33,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * resumes without double posting: start (or resume) the run; for each active loan accrue interest,
  * charge penalties and snapshot arrears; accrue savings interest per product and branch; credit
  * interest to accounts on the last day of the month; accrue fixed-deposit interest and close deposits
- * maturing on the next date (ADR-0041); record the subledger-to-control
+ * maturing on the next date (ADR-0041); post recurring journals due today and reversals due by today
+ * (ADR-0065); record the subledger-to-control
  * reconciliation (ADR-0024); then complete the run and move the business
  * date forward one day. The database refuses to complete while any till is open (V18) and refuses
  * to move the date before the run has completed (V4).
@@ -66,7 +68,8 @@ public class EndOfDayService {
                                   int accountsAccrued,
                                   String interestAccrued, int accountsCredited, String interestCredited,
                                   String taxWithheld, int fixedDepositsAccrued, String fixedDepositInterestAccrued,
-                                  int fixedDepositsMatured, int fixedDepositsRolledOver, StepTimings timings) { }
+                                  int fixedDepositsMatured, int fixedDepositsRolledOver, int recurringJournalsPosted,
+                                  int journalsReversed, int scheduledJournalFailures, StepTimings timings) { }
 
     /** How long each step of the run took, in milliseconds (for operations and load testing). */
     public record StepTimings(long loansMs, long savingsAccrualMs, long interestCreditMs, long fixedDepositsMs, long closeMs,
@@ -85,12 +88,14 @@ public class EndOfDayService {
     private final NotificationService notifications;
     private final FixedDepositEndOfDayStep fixedDeposits;
     private final GuarantorCallService guarantees;
+    private final RecurringJournalService recurringJournals;
 
     public EndOfDayService(JdbcClient jdbc, TenantSession session, SavingsInterestService interest, LoanEndOfDayStep loans,
                            ReconciliationService reconciliation, Outbox outbox, PlatformTransactionManager transactions,
                            DataSource dataSource, NotificationService notifications, FixedDepositEndOfDayStep fixedDeposits,
-                           GuarantorCallService guarantees) {
+                           GuarantorCallService guarantees, RecurringJournalService recurringJournals) {
         this.guarantees = guarantees;
+        this.recurringJournals = recurringJournals;
         this.fixedDeposits = fixedDeposits;
         this.notifications = notifications;
         this.dataSource = dataSource;
@@ -288,6 +293,56 @@ public class EndOfDayService {
                 fdMatured++;
                 fdRolled += r.newDepositNumber() == null ? 0 : 1;
             }
+            // Recurring journals due today, then reversals due by today (ADR-0065). A failure is recorded and shown,
+            // and the close carries on: one closed account must not stop the institution's day.
+            int journalsPosted = 0;
+            int journalsReversed = 0;
+            int journalFailures = 0;
+            List<UUID> recurringDue = tx.execute(s -> {
+                session.bind(tenantId);
+                return recurringJournals.due(date);
+            });
+            for (UUID recurringId : recurringDue) {
+                try {
+                    tx.executeWithoutResult(s -> {
+                        session.bind(tenantId);
+                        recurringJournals.postOccurrence(tenantId, recurringId, date, actor);
+                    });
+                    journalsPosted++;
+                } catch (RuntimeException e) {
+                    journalFailures++;
+                    log.warn("EOD {} recurring journal {} not posted: {}", date, recurringId, e.getMessage());
+                    tx.executeWithoutResult(s -> {
+                        session.bind(tenantId);
+                        recurringJournals.recordFailure(tenantId, RecurringJournalService.FailureKind.RECURRING, recurringId, date,
+                                e.getMessage());
+                    });
+                }
+            }
+            List<UUID> reversalsDue = tx.execute(s -> {
+                session.bind(tenantId);
+                return recurringJournals.reversalsDue(date);
+            });
+            for (UUID journalId : reversalsDue) {
+                try {
+                    tx.executeWithoutResult(s -> {
+                        session.bind(tenantId);
+                        recurringJournals.reverse(tenantId, journalId, date, actor);
+                    });
+                    journalsReversed++;
+                } catch (RuntimeException e) {
+                    journalFailures++;
+                    log.warn("EOD {} reversal of manual journal {} not posted: {}", date, journalId, e.getMessage());
+                    tx.executeWithoutResult(s -> {
+                        session.bind(tenantId);
+                        recurringJournals.recordFailure(tenantId, RecurringJournalService.FailureKind.REVERSAL, journalId, date,
+                                e.getMessage());
+                    });
+                }
+            }
+            int journalsPostedCount = journalsPosted;
+            int journalsReversedCount = journalsReversed;
+            int journalFailureCount = journalFailures;
             long t3b = System.nanoTime();
             int fdAccruedCount = fdAccrued;
             BigDecimal fdInterestTotal = fdInterest;
@@ -325,7 +380,8 @@ public class EndOfDayService {
                         penaltyTotal.toPlainString(), arrearsCount, closedCount, creditTotal.toPlainString(), differences,
                         accruedAccounts, accruedTotal.toPlainString(),
                         creditedAccounts, creditedNet.toPlainString(), taxTotal.toPlainString(), fdAccruedCount,
-                        fdInterestTotal.toPlainString(), fdMaturedCount, fdRolledCount, null);
+                        fdInterestTotal.toPlainString(), fdMaturedCount, fdRolledCount, journalsPostedCount, journalsReversedCount,
+                        journalFailureCount, null);
             });
             long t4 = System.nanoTime();
             StepTimings timings = new StepTimings(ms(t1 - t0), ms(t2 - t1), ms(t3 - t2), ms(t3b - t3), ms(t4 - t3b), ms(t4 - t0));
@@ -336,7 +392,8 @@ public class EndOfDayService {
                     done.loanInterestAccrued(), done.penaltiesCharged(), done.loansInArrears(), done.loansClosed(),
                     done.creditApplied(), done.reconciliationDifferences(), done.accountsAccrued(), done.interestAccrued(),
                     done.accountsCredited(), done.interestCredited(), done.taxWithheld(), done.fixedDepositsAccrued(),
-                    done.fixedDepositInterestAccrued(), done.fixedDepositsMatured(), done.fixedDepositsRolledOver(), timings);
+                    done.fixedDepositInterestAccrued(), done.fixedDepositsMatured(), done.fixedDepositsRolledOver(),
+                    done.recurringJournalsPosted(), done.journalsReversed(), done.scheduledJournalFailures(), timings);
         } catch (RuntimeException e) {
             String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             tx.executeWithoutResult(s -> {

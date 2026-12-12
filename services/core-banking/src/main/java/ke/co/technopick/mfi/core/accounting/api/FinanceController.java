@@ -40,7 +40,8 @@ public class FinanceController {
 
     public record ManualJournalRequest(@NotBlank @Size(max = 80) String idempotencyKey, LocalDate businessDate,
                                        @NotBlank @Size(min = 10, max = 300) String narrative,
-                                       @NotNull @Size(min = 2, max = 50) List<@Valid JournalLineRequest> lines) { }
+                                       @NotNull @Size(min = 2, max = 50) List<@Valid JournalLineRequest> lines,
+                                       LocalDate reverseOn) { }
 
     public record ManualJournalDecision(@Size(max = 300) String reason) { }
 
@@ -62,7 +63,7 @@ public class FinanceController {
         return journals.propose(caller.tenantId(), r.idempotencyKey(), r.businessDate(), r.narrative(),
                 r.lines().stream().map(l -> new LineInput(l.accountCode().strip(), l.side(), new BigDecimal(l.amount()),
                         l.branchCode().strip(), l.narrative())).toList(),
-                caller.actor());
+                r.reverseOn(), caller.actor());
     }
 
     @GetMapping("/manual-journals")

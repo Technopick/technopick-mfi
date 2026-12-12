@@ -44,7 +44,12 @@ public class ManualJournalService {
 
     public record ManualJournalView(UUID journalId, LocalDate businessDate, String narrative, String status,
                                     String requestedBy, OffsetDateTime requestedAt, String decidedBy, String decisionReason,
-                                    UUID entryId, String totalDebit, List<ManualJournalLine> lines, boolean replayed) { }
+                                    UUID entryId, String totalDebit, List<ManualJournalLine> lines, boolean replayed,
+                                    LocalDate reverseOn, UUID reversalEntryId, LocalDate reversedOn, UUID recurringId,
+                                    LocalDate occurrenceDate) { }
+
+    /** A reversal is dated after the journal and within this many days of it (V58). */
+    static final int MAX_REVERSAL_DAYS = 366;
 
     static final int MAX_LINES = 50;
 
@@ -66,12 +71,20 @@ public class ManualJournalService {
     @Transactional
     public ManualJournalView propose(UUID tenantId, String idempotencyKey, LocalDate date, String narrative,
                                      List<LineInput> lines, String actor) {
+        return propose(tenantId, idempotencyKey, date, narrative, lines, null, actor);
+    }
+
+    /** As {@link #propose}, with an optional date on which end of day posts the reversal (ADR-0065). */
+    @Transactional
+    public ManualJournalView propose(UUID tenantId, String idempotencyKey, LocalDate date, String narrative,
+                                     List<LineInput> lines, LocalDate reverseOn, String actor) {
         session.bind(tenantId);
         Optional<UUID> existing = jdbc.sql("SELECT journal_id FROM ledger.manual_journal WHERE idempotency_key = :k")
             .param("k", idempotencyKey).query(UUID.class).optional();
         if (existing.isPresent()) {
             ManualJournalView v = view(existing.get(), true);
-            if (!v.narrative().equals(narrative.strip()) || v.lines().size() != lines.size()) {
+            if (!v.narrative().equals(narrative.strip()) || v.lines().size() != lines.size()
+                    || !java.util.Objects.equals(v.reverseOn(), reverseOn)) {
                 throw new ConflictException("idempotency key already used for a different journal");
             }
             return v;
@@ -86,6 +99,7 @@ public class ManualJournalService {
                 """).param("d", businessDate).query(Integer.class).single() == 0) {
             throw new IllegalArgumentException(businessDate + " is not in an open accounting period");
         }
+        checkReverseOn(businessDate, reverseOn);
         if (lines == null || lines.size() < 2 || lines.size() > MAX_LINES) {
             throw new IllegalArgumentException("a journal has between 2 and " + MAX_LINES + " lines");
         }
@@ -123,11 +137,12 @@ public class ManualJournalService {
         });
         UUID id = UUID.randomUUID();
         jdbc.sql("""
-                INSERT INTO ledger.manual_journal (tenant_id, journal_id, idempotency_key, business_date, narrative, requested_by)
-                VALUES (:t, :id, :k, :d, :n, :a)
+                INSERT INTO ledger.manual_journal (tenant_id, journal_id, idempotency_key, business_date, narrative, requested_by,
+                    reverse_on)
+                VALUES (:t, :id, :k, :d, :n, :a, :rev)
                 """)
             .param("t", tenantId).param("id", id).param("k", idempotencyKey).param("d", businessDate)
-            .param("n", narrative.strip()).param("a", actor).update();
+            .param("n", narrative.strip()).param("a", actor).param("rev", reverseOn).update();
         for (int i = 0; i < lines.size(); i++) {
             LineInput l = lines.get(i);
             jdbc.sql("""
@@ -157,10 +172,14 @@ public class ManualJournalService {
     @Transactional
     public ManualJournalView decide(UUID tenantId, UUID journalId, boolean post, String reason, String actor) {
         session.bind(tenantId);
-        record J(LocalDate date, String status, String requestedBy, String narrative) { }
-        J j = jdbc.sql("SELECT business_date, status, requested_by, narrative FROM ledger.manual_journal WHERE journal_id = :id FOR UPDATE")
+        record J(LocalDate date, String status, String requestedBy, String narrative, LocalDate reverseOn) { }
+        J j = jdbc.sql("""
+                SELECT business_date, status, requested_by, narrative, reverse_on FROM ledger.manual_journal
+                 WHERE journal_id = :id FOR UPDATE
+                """)
             .param("id", journalId)
-            .query((rs, i) -> new J(rs.getObject(1, LocalDate.class), rs.getString(2), rs.getString(3), rs.getString(4)))
+            .query((rs, i) -> new J(rs.getObject(1, LocalDate.class), rs.getString(2), rs.getString(3), rs.getString(4),
+                    rs.getObject(5, LocalDate.class)))
             .optional().orElseThrow(() -> new NotFoundException("manual journal not found"));
         if (!"PENDING".equals(j.status())) {
             throw new ConflictException("journal is already " + j.status());
@@ -175,6 +194,10 @@ public class ManualJournalService {
             jdbc.sql("UPDATE ledger.manual_journal SET status = 'REJECTED', decided_by = :a, decision_reason = :r WHERE journal_id = :id")
                 .param("a", actor).param("r", reason.strip()).param("id", journalId).update();
             return view(journalId, false);
+        }
+        if (j.reverseOn() != null && j.reverseOn().isBefore(businessDates.current())) {
+            throw new IllegalArgumentException("its reversal date " + j.reverseOn()
+                    + " has passed; reject it and propose the journal again with a later reversal date");
         }
         List<JournalLine> lines = jdbc.sql("""
                 SELECT account_code, side, amount, currency, branch_code, narrative FROM ledger.manual_journal_line
@@ -217,14 +240,32 @@ public class ManualJournalService {
         BigDecimal debit = lines.stream().filter(l -> "DEBIT".equals(l.side())).map(l -> new BigDecimal(l.amount()))
             .reduce(BigDecimal.ZERO, BigDecimal::add);
         return jdbc.sql("""
-                SELECT journal_id, business_date, narrative, status, requested_by, requested_at, decided_by, decision_reason, entry_id
-                  FROM ledger.manual_journal WHERE journal_id = :id
+                SELECT j.journal_id, j.business_date, j.narrative, j.status, j.requested_by, j.requested_at, j.decided_by,
+                       j.decision_reason, j.entry_id, j.reverse_on, r.entry_id, r.business_date, j.recurring_id, j.occurrence_date
+                  FROM ledger.manual_journal j
+                  LEFT JOIN ledger.manual_journal_reversal r ON r.tenant_id = j.tenant_id AND r.journal_id = j.journal_id
+                 WHERE j.journal_id = :id
                 """)
             .param("id", id)
             .query((rs, i) -> new ManualJournalView(rs.getObject(1, UUID.class), rs.getObject(2, LocalDate.class),
                     rs.getString(3), rs.getString(4), rs.getString(5), rs.getObject(6, OffsetDateTime.class), rs.getString(7),
-                    rs.getString(8), rs.getObject(9, UUID.class), plain(debit), lines, replayed))
+                    rs.getString(8), rs.getObject(9, UUID.class), plain(debit), lines, replayed, rs.getObject(10, LocalDate.class),
+                    rs.getObject(11, UUID.class), rs.getObject(12, LocalDate.class), rs.getObject(13, UUID.class),
+                    rs.getObject(14, LocalDate.class)))
             .optional().orElseThrow(() -> new NotFoundException("manual journal not found"));
+    }
+
+    /** Shared with the recurring journal service (ADR-0065). */
+    static void checkReverseOn(LocalDate businessDate, LocalDate reverseOn) {
+        if (reverseOn == null) {
+            return;
+        }
+        if (!reverseOn.isAfter(businessDate)) {
+            throw new IllegalArgumentException("the reversal date must be after the journal's date " + businessDate);
+        }
+        if (reverseOn.isAfter(businessDate.plusDays(MAX_REVERSAL_DAYS))) {
+            throw new IllegalArgumentException("the reversal date must be within " + MAX_REVERSAL_DAYS + " days of the journal");
+        }
     }
 
     private static String plain(BigDecimal v) {
