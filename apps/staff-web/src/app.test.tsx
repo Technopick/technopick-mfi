@@ -782,6 +782,7 @@ describe("screens", () => {
       updatedBy: "user:fin-1" };
     const { api, calls } = fakeApi({
       "GET /api/v1/regulatory/settings": () => current,
+      "GET /api/v1/regulatory/settings/history": () => [],
       "GET /api/v1/regulatory/mapping": () => ({ lines: [{ line: "CASH", accountClass: "ASSET", description: "Notes and coins" }],
         accounts: [{ accountCode: "1000-VAULT", name: "Vault", accountClass: "ASSET", line: "CASH" },
           { accountCode: "1650-SUSPENSE", name: "Interest in suspense", accountClass: "ASSET" },
@@ -803,12 +804,45 @@ describe("screens", () => {
     expect(await screen.findByText("yes, into 1650-SUSPENSE")).toBeTruthy();
   });
 
+  it("lets finance change a Reg 48 investment limit and shows the change kept in the history", async () => {
+    let current: Record<string, unknown> = { minCoreCapital: "10000000.00", minCoreToAssetsPct: "10.00", minInstitutionalToAssetsPct: "8.00",
+      minCoreToDepositsPct: "8.00", minLiquidityPct: "15.00", watchMaxDpd: 30, substandardMaxDpd: 180, doubtfulMaxDpd: 360,
+      provisionPerformingPct: "1.00", provisionWatchPct: "5.00", provisionSubstandardPct: "25.00", provisionDoubtfulPct: "50.00",
+      provisionLossPct: "100.00", includeCurrentYearSurplus: true, interestSuspensionEnabled: false, regulationDefaults: false,
+      updatedBy: "user:fin-1", maxLandBuildingsPct: "5.00", maxNonEarningPct: "10.00", maxInvestmentsCorePct: "40.00",
+      maxInvestmentsDepositPct: "5.00" };
+    let changes: unknown[] = [];
+    const { api, calls } = fakeApi({
+      "GET /api/v1/regulatory/settings": () => current,
+      "GET /api/v1/regulatory/settings/history": () => changes,
+      "GET /api/v1/regulatory/mapping": () => ({ lines: [], accounts: [] }),
+      "PUT /api/v1/regulatory/settings": (body) => {
+        current = { ...current, ...(body as object), maxInvestmentsDepositPct: "20.00" };
+        changes = [{ changeNo: 2, changedAt: "2026-12-13T07:00:00Z", changedBy: "user:fin-1",
+          changes: [{ setting: "max_investments_deposit_pct", from: "5.00", to: "20.00" }] }];
+        return current;
+      },
+    });
+    renderAt("/regulatory/setup", session("fin-1", "FINANCE"), api);
+    expect(await screen.findByText("No changes yet: the regulation defaults apply.")).toBeTruthy();
+    expect(screen.getByText("Financial investments to total deposits, maximum % (Reg 48(4))")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Change settings" }));
+    const limit = screen.getByLabelText("Financial investments to total deposits, maximum % (Reg 48(4))");
+    await userEvent.clear(limit);
+    await userEvent.type(limit, "20");
+    await userEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({
+      maxInvestmentsDepositPct: "20", maxLandBuildingsPct: "5.00", maxInvestmentsCorePct: "40.00" }));
+    expect(await screen.findByText("Investments to deposits limit %: 5.00 to 20.00")).toBeTruthy();
+  });
+
   it("lets finance map ledger accounts to return lines, offering only lines of the account's class", async () => {
     const { api, calls } = fakeApi({
       "GET /api/v1/regulatory/settings": () => ({ minCoreCapital: "10000000.00", minCoreToAssetsPct: "10.00", minInstitutionalToAssetsPct: "8.00",
         minCoreToDepositsPct: "8.00", minLiquidityPct: "15.00", watchMaxDpd: 30, substandardMaxDpd: 180, doubtfulMaxDpd: 360,
         provisionPerformingPct: "1.00", provisionWatchPct: "5.00", provisionSubstandardPct: "25.00", provisionDoubtfulPct: "50.00",
         provisionLossPct: "100.00", includeCurrentYearSurplus: true, regulationDefaults: true }),
+      "GET /api/v1/regulatory/settings/history": () => [],
       "GET /api/v1/regulatory/mapping": () => ({
         lines: [{ line: "SHARE_CAPITAL", accountClass: "EQUITY", description: "Members' shares" },
           { line: "CASH", accountClass: "ASSET", description: "Notes and coins" },

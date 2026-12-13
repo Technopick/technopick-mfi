@@ -5,7 +5,7 @@ import { downloadCsv, type Cell } from "../csv";
 import { useApi } from "../api/ApiContext";
 import { useAuth } from "../auth/AuthContext";
 import { hasAnyRole } from "../auth/session";
-import { Empty, Loading, ProblemBox, Section } from "../components/ui";
+import { Empty, Loading, ProblemBox, Section, when } from "../components/ui";
 import { useAction, useLoad } from "../hooks";
 
 type Defined<T> = { [K in keyof T]-?: NonNullable<T[K]> };
@@ -39,6 +39,7 @@ type ClassifiedLoan = Schemas["ClassifiedLoan"];
 type SettingsView = Schemas["PrudentialSettingsView"];
 type SettingsRequest = Schemas["PrudentialSettingsRequest"];
 type Mapping = Schemas["RegulatoryMapping"];
+type SettingsChange = Schemas["PrudentialSettingsChange"];
 const BASE = "/api/v1/regulatory";
 const fmt = (v?: string | null) => (v == null ? "" : Number(v).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const CLASS_LABEL: Record<string, string> = { PERFORMING: "Performing", WATCH: "Watch", SUBSTANDARD: "Substandard", DOUBTFUL: "Doubtful", LOSS: "Loss" };
@@ -221,7 +222,24 @@ const SETTING_FIELDS: [keyof SettingsRequest, string][] = [
   ["minLiquidityPct", "Liquidity, minimum %"], ["watchMaxDpd", "Watch: up to days past due"], ["substandardMaxDpd", "Substandard: up to days past due"],
   ["doubtfulMaxDpd", "Doubtful: up to days past due"], ["provisionPerformingPct", "Allowance, performing %"], ["provisionWatchPct", "Allowance, watch %"],
   ["provisionSubstandardPct", "Allowance, substandard %"], ["provisionDoubtfulPct", "Allowance, doubtful %"], ["provisionLossPct", "Allowance, loss %"],
+  ["maxLandBuildingsPct", "Land and buildings to total assets, maximum % (Reg 48(1))"],
+  ["maxNonEarningPct", "Non-earning assets, land and buildings included, to total assets, maximum % (Reg 48(1))"],
+  ["maxInvestmentsCorePct", "Financial investments to core capital, maximum % (Reg 48(4))"],
+  ["maxInvestmentsDepositPct", "Financial investments to total deposits, maximum % (Reg 48(4))"],
 ];
+
+/** Readable names for the settings as the database records them in the history. */
+const HISTORY_NAMES: Record<string, string> = {
+  min_core_capital: "Minimum core capital", min_core_to_assets_pct: "Core capital to total assets, minimum %",
+  min_institutional_to_assets_pct: "Institutional capital to total assets, minimum %", min_core_to_deposits_pct: "Core capital to deposits, minimum %",
+  min_liquidity_pct: "Liquidity, minimum %", watch_max_dpd: "Watch: up to days past due", substandard_max_dpd: "Substandard: up to days past due",
+  doubtful_max_dpd: "Doubtful: up to days past due", provision_performing_pct: "Allowance, performing %", provision_watch_pct: "Allowance, watch %",
+  provision_substandard_pct: "Allowance, substandard %", provision_doubtful_pct: "Allowance, doubtful %", provision_loss_pct: "Allowance, loss %",
+  include_current_year_surplus: "Count earnings not yet closed to equity as capital", interest_suspension_enabled: "Suspend interest (Reg 42)",
+  interest_suspense_account: "Interest in suspense account", max_land_buildings_pct: "Land and buildings limit %",
+  max_non_earning_pct: "Non-earning assets limit %", max_investments_core_pct: "Investments to core capital limit %",
+  max_investments_deposit_pct: "Investments to deposits limit %",
+};
 const INT_FIELDS = new Set<keyof SettingsRequest>(["watchMaxDpd", "substandardMaxDpd", "doubtfulMaxDpd"]);
 
 /** Finance sets the tenant's prudential settings and maps ledger accounts to return lines. */
@@ -229,6 +247,7 @@ export function RegulatorySetupPage() {
   const api = useApi();
   const settings = useLoad<SettingsView>(`${BASE}/settings`);
   const mapping = useLoad<Mapping>(`${BASE}/mapping`);
+  const history = useLoad<SettingsChange[]>(`${BASE}/settings/history`);
   const saveSettings = useAction();
   const saveMapping = useAction();
   const [form, setForm] = useState<SettingsRequest | null>(null);
@@ -244,7 +263,8 @@ export function RegulatorySetupPage() {
       doubtfulMaxDpd: s.doubtfulMaxDpd, provisionPerformingPct: s.provisionPerformingPct, provisionWatchPct: s.provisionWatchPct,
       provisionSubstandardPct: s.provisionSubstandardPct, provisionDoubtfulPct: s.provisionDoubtfulPct, provisionLossPct: s.provisionLossPct,
       includeCurrentYearSurplus: s.includeCurrentYearSurplus, interestSuspensionEnabled: s.interestSuspensionEnabled,
-      interestSuspenseAccount: s.interestSuspenseAccount });
+      interestSuspenseAccount: s.interestSuspenseAccount, maxLandBuildingsPct: s.maxLandBuildingsPct, maxNonEarningPct: s.maxNonEarningPct,
+      maxInvestmentsCorePct: s.maxInvestmentsCorePct, maxInvestmentsDepositPct: s.maxInvestmentsDepositPct });
   }
 
   async function submitSettings() {
@@ -253,6 +273,7 @@ export function RegulatorySetupPage() {
       setForm(null);
       setSaved("Settings saved.");
       settings.reload();
+      history.reload();
     }
   }
 
@@ -312,6 +333,24 @@ export function RegulatorySetupPage() {
             </div>
           </div>
         )}
+      </Section>
+      <Section title="Changes to the settings">
+        <p className="muted small">Kept by the database for every save that changed something: who, when, and each value before and after.
+          A return already prepared keeps the figures it was prepared with.</p>
+        {history.loading && !history.data ? <Loading /> : <ProblemBox problem={history.error} />}
+        {history.data && (!history.data.length ? <Empty>No changes yet: the regulation defaults apply.</Empty> : (
+          <table>
+            <thead><tr><th>When</th><th>Who</th><th>Changed</th></tr></thead>
+            <tbody>{history.data.map((h) => (
+              <tr key={h.changeNo}>
+                <td>{when(h.changedAt)}</td><td>{h.changedBy}</td>
+                <td><ul className="plain">{(h.changes ?? []).map((c) => (
+                  <li key={c.setting}>{HISTORY_NAMES[c.setting ?? ""] ?? c.setting}: {c.from ?? "(not set)"} to {c.to ?? "(none)"}</li>
+                ))}</ul></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        ))}
       </Section>
       <Section title="Which ledger accounts feed which line">
         {mapping.loading && !mapping.data ? <Loading /> : <ProblemBox problem={mapping.error} />}

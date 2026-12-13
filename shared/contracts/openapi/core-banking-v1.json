@@ -6267,6 +6267,28 @@
         },
         "type": "object"
       },
+      "PrudentialSettingsChange": {
+        "properties": {
+          "changeNo": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "changedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "changedBy": {
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/SettingChange"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "PrudentialSettingsRequest": {
         "properties": {
           "doubtfulMaxDpd": {
@@ -6281,6 +6303,18 @@
           },
           "interestSuspensionEnabled": {
             "type": "boolean"
+          },
+          "maxInvestmentsCorePct": {
+            "type": "string"
+          },
+          "maxInvestmentsDepositPct": {
+            "type": "string"
+          },
+          "maxLandBuildingsPct": {
+            "type": "string"
+          },
+          "maxNonEarningPct": {
+            "type": "string"
           },
           "minCoreCapital": {
             "type": "string"
@@ -6337,6 +6371,18 @@
           },
           "interestSuspensionEnabled": {
             "type": "boolean"
+          },
+          "maxInvestmentsCorePct": {
+            "type": "string"
+          },
+          "maxInvestmentsDepositPct": {
+            "type": "string"
+          },
+          "maxLandBuildingsPct": {
+            "type": "string"
+          },
+          "maxNonEarningPct": {
+            "type": "string"
           },
           "minCoreCapital": {
             "type": "string"
@@ -7929,6 +7975,20 @@
             "type": "boolean"
           },
           "response": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SettingChange": {
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "setting": {
+            "type": "string"
+          },
+          "to": {
             "type": "string"
           }
         },
@@ -18815,6 +18875,29 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PrudentialSettingsView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "regulatory-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/settings/history": {
+      "get": {
+        "operationId": "Regulatory_settingsHistory",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PrudentialSettingsChange"
+                  },
+                  "type": "array"
                 }
               }
             },

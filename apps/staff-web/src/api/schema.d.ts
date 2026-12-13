@@ -3380,6 +3380,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/regulatory/settings/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Regulatory_settingsHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/regulatory/statement-mapping": {
         parameters: {
             query?: never;
@@ -6653,12 +6669,24 @@ export interface components {
             settings?: components["schemas"]["PrudentialSettingsView"];
             unmappedBalanceSheetAccounts?: components["schemas"]["AccountAmount"][];
         };
+        PrudentialSettingsChange: {
+            /** Format: int64 */
+            changeNo?: number;
+            /** Format: date-time */
+            changedAt?: string;
+            changedBy?: string;
+            changes?: components["schemas"]["SettingChange"][];
+        };
         PrudentialSettingsRequest: {
             /** Format: int32 */
             doubtfulMaxDpd?: number;
             includeCurrentYearSurplus?: boolean;
             interestSuspenseAccount?: string;
             interestSuspensionEnabled?: boolean;
+            maxInvestmentsCorePct?: string;
+            maxInvestmentsDepositPct?: string;
+            maxLandBuildingsPct?: string;
+            maxNonEarningPct?: string;
             minCoreCapital?: string;
             minCoreToAssetsPct?: string;
             minCoreToDepositsPct?: string;
@@ -6680,6 +6708,10 @@ export interface components {
             includeCurrentYearSurplus?: boolean;
             interestSuspenseAccount?: string;
             interestSuspensionEnabled?: boolean;
+            maxInvestmentsCorePct?: string;
+            maxInvestmentsDepositPct?: string;
+            maxLandBuildingsPct?: string;
+            maxNonEarningPct?: string;
             minCoreCapital?: string;
             minCoreToAssetsPct?: string;
             minCoreToDepositsPct?: string;
@@ -7217,6 +7249,11 @@ export interface components {
         SessionResponse: {
             end?: boolean;
             response?: string;
+        };
+        SettingChange: {
+            from?: string;
+            setting?: string;
+            to?: string;
         };
         SettlementQuote: {
             /** Format: date */
@@ -13833,6 +13870,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrudentialSettingsView"];
+                };
+            };
+        };
+    };
+    Regulatory_settingsHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrudentialSettingsChange"][];
                 };
             };
         };
