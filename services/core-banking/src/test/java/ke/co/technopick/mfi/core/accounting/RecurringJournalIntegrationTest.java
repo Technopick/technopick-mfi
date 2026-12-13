@@ -158,6 +158,34 @@ class RecurringJournalIntegrationTest {
         mvc.perform(post(A + "/manual-journals/" + mjId + "/post").with(FIN2).contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
 
+        // A second accrual whose reversal finance cancels (ADR-0082): asked with a reason, decided by someone else.
+        String waterId = JsonPath.read(mvc.perform(post(A + "/manual-journals").with(FIN1).contentType(MediaType.APPLICATION_JSON)
+                .content(oneOff.formatted("mj-water", "2026-12-01", lines("5420-UTILITIES", "2850-ACCRUED-EXPENSES", "800.00"))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.journalId");
+        String cancel = A + "/manual-journals/" + waterId + "/reversal-cancellation";
+        String keep = "{\"reason\":\"Supplier invoice received; the accrual stays\"}";
+        mvc.perform(post(cancel).with(FIN1).contentType(MediaType.APPLICATION_JSON).content(keep)).andExpect(status().isConflict());
+        mvc.perform(post(A + "/manual-journals/" + waterId + "/post").with(FIN2).contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isOk());
+        mvc.perform(post(cancel).with(FIN1).contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"short\"}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post(cancel).with(SUP).contentType(MediaType.APPLICATION_JSON).content(keep)).andExpect(status().isForbidden());
+        mvc.perform(post(cancel).with(FIN1).contentType(MediaType.APPLICATION_JSON).content(keep)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.reversalCancellation.status").value("REQUESTED"))
+            .andExpect(jsonPath("$.reversalCancellation.requestedBy").value("user:fin-1"));
+        mvc.perform(post(cancel).with(FIN1).contentType(MediaType.APPLICATION_JSON).content(keep)).andExpect(status().isConflict());
+        mvc.perform(post(cancel + "/approve").with(FIN1).contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isForbidden());
+        mvc.perform(post(cancel + "/reject").with(FIN2).contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post(cancel + "/reject").with(FIN2).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"Attach the invoice first\"}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.reversalCancellation.status").value("REJECTED"));
+        mvc.perform(post(cancel).with(FIN1).contentType(MediaType.APPLICATION_JSON).content(keep)).andExpect(status().isOk());
+        mvc.perform(post(cancel + "/approve").with(SUP).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.reversalCancellation.status").value("APPROVED"))
+            .andExpect(jsonPath("$.reversalCancellation.decidedBy").value("user:sup-1"));
+
         // Templates: not before today, intervals 1/3/6/12, no control accounts; the proposer cannot activate.
         String audit = lines("5400-AUDIT-FEES", "2850-ACCRUED-EXPENSES", "5000.00");
         template(FIN1, "rt-past", 1, 31, "2026-11-27", true, audit, 400);
@@ -211,7 +239,10 @@ class RecurringJournalIntegrationTest {
         assertEquals(1, (int) JsonPath.read(d30, "$.recurringJournalsPosted"));
         assertEquals(0, (int) JsonPath.read(d30, "$.reconciliationDifferences"));
         assertEquals(0, new BigDecimal("5000.00").compareTo(balance("5400-AUDIT-FEES")));
-        assertEquals(0, new BigDecimal("-6200.00").compareTo(balance("2850-ACCRUED-EXPENSES")));
+        assertEquals(0, new BigDecimal("-7000.00").compareTo(balance("2850-ACCRUED-EXPENSES")));
+        // On 1 Dec the electricity reversal is due: too late to cancel it.
+        mvc.perform(post(A + "/manual-journals/" + mjId + "/reversal-cancellation").with(FIN1).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"Keep the electricity accrual after all\"}")).andExpect(status().isConflict());
         String generated = mvc.perform(get(A + "/manual-journals?status=POSTED").with(FIN1)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         assertEquals(List.of("2026-11-30"), JsonPath.read(generated, "$[?(@.recurringId == '" + auditId + "')].occurrenceDate"));
@@ -223,7 +254,8 @@ class RecurringJournalIntegrationTest {
         String d1 = close();
         assertEquals(2, (int) JsonPath.read(d1, "$.journalsReversed"));
         assertEquals(0, (int) JsonPath.read(d1, "$.scheduledJournalFailures"));
-        assertEquals(0, BigDecimal.ZERO.compareTo(balance("2850-ACCRUED-EXPENSES")));
+        // the cancelled water accrual stays
+        assertEquals(0, new BigDecimal("-800.00").compareTo(balance("2850-ACCRUED-EXPENSES")));
         assertEquals(0, BigDecimal.ZERO.compareTo(balance("5400-AUDIT-FEES")));
         assertEquals(1, owner().queryForObject("""
                 SELECT count(*) FROM ledger.journal_line l JOIN ledger.journal_entry e ON e.tenant_id = l.tenant_id AND e.entry_id = l.entry_id
@@ -246,7 +278,7 @@ class RecurringJournalIntegrationTest {
         String d2 = close();
         assertEquals(0, (int) JsonPath.read(d2, "$.recurringJournalsPosted"));
         assertEquals(0, (int) JsonPath.read(d2, "$.journalsReversed"));
-        assertTrue(BigDecimal.ZERO.compareTo(balance("2850-ACCRUED-EXPENSES")) == 0);
+        assertTrue(new BigDecimal("-800.00").compareTo(balance("2850-ACCRUED-EXPENSES")) == 0);
         mvc.perform(post(A + "/recurring-journals").with(FIN1).contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isBadRequest());
         assertTrue(mvc.perform(get(A + "/scheduled-journal-failures").with(FIN1)).andReturn().getResponse().getContentAsString()

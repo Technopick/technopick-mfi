@@ -84,6 +84,27 @@ public class FinanceController {
         return journals.decide(caller.tenantId(), journalId, false, r.reason(), caller.actor());
     }
 
+    public record ReversalCancellationRequest(@NotBlank @Size(min = 10, max = 300) String reason) { }
+
+    @PostMapping("/manual-journals/{journalId}/reversal-cancellation")
+    @PreAuthorize("hasRole('FINANCE')")
+    public ManualJournalView requestReversalCancellation(@PathVariable UUID journalId, @Valid @RequestBody ReversalCancellationRequest r) {
+        return journals.requestReversalCancellation(caller.tenantId(), journalId, r.reason(), caller.actor());
+    }
+
+    @PostMapping("/manual-journals/{journalId}/reversal-cancellation/approve")
+    @PreAuthorize("hasAnyRole('FINANCE', 'SUPERVISOR')")
+    public ManualJournalView approveReversalCancellation(@PathVariable UUID journalId,
+                                                        @Valid @RequestBody(required = false) ManualJournalDecision r) {
+        return journals.decideReversalCancellation(caller.tenantId(), journalId, true, r == null ? null : r.reason(), caller.actor());
+    }
+
+    @PostMapping("/manual-journals/{journalId}/reversal-cancellation/reject")
+    @PreAuthorize("hasAnyRole('FINANCE', 'SUPERVISOR')")
+    public ManualJournalView rejectReversalCancellation(@PathVariable UUID journalId, @Valid @RequestBody ManualJournalDecision r) {
+        return journals.decideReversalCancellation(caller.tenantId(), journalId, false, r.reason(), caller.actor());
+    }
+
     @GetMapping("/periods")
     @PreAuthorize("hasAnyRole('FINANCE', 'SUPERVISOR', 'OPERATIONS')")
     public List<PeriodView> periods() {

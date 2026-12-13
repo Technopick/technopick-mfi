@@ -260,6 +260,8 @@ public class RecurringJournalService {
                  WHERE j.status = 'POSTED' AND j.reverse_on IS NOT NULL AND j.reverse_on <= :d
                    AND NOT EXISTS (SELECT 1 FROM ledger.manual_journal_reversal v WHERE v.tenant_id = j.tenant_id
                                      AND v.journal_id = j.journal_id)
+                   AND NOT EXISTS (SELECT 1 FROM ledger.reversal_cancellation c WHERE c.tenant_id = j.tenant_id
+                                     AND c.journal_id = j.journal_id AND c.status = 'APPROVED')
                  ORDER BY j.reverse_on, j.business_date, j.journal_id
                 """)
             .param("d", date).query(UUID.class).list();

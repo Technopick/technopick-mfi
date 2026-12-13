@@ -46,7 +46,12 @@ public class ManualJournalService {
                                     String requestedBy, OffsetDateTime requestedAt, String decidedBy, String decisionReason,
                                     UUID entryId, String totalDebit, List<ManualJournalLine> lines, boolean replayed,
                                     LocalDate reverseOn, UUID reversalEntryId, LocalDate reversedOn, UUID recurringId,
-                                    LocalDate occurrenceDate) { }
+                                    LocalDate occurrenceDate, ReversalCancellationView reversalCancellation) { }
+
+    /** The latest request to cancel a journal's scheduled reversal (ADR-0082). */
+    public record ReversalCancellationView(UUID cancellationId, String status, String reason, String requestedBy,
+                                           OffsetDateTime requestedAt, String decidedBy, OffsetDateTime decidedAt,
+                                           String decisionReason) { }
 
     /** A reversal is dated after the journal and within this many days of it (V58). */
     static final int MAX_REVERSAL_DAYS = 366;
@@ -239,6 +244,14 @@ public class ManualJournalService {
             .list();
         BigDecimal debit = lines.stream().filter(l -> "DEBIT".equals(l.side())).map(l -> new BigDecimal(l.amount()))
             .reduce(BigDecimal.ZERO, BigDecimal::add);
+        ReversalCancellationView cancellation = jdbc.sql("""
+                SELECT cancellation_id, status, reason, requested_by, requested_at, decided_by, decided_at, decision_reason
+                  FROM ledger.reversal_cancellation WHERE journal_id = :id ORDER BY requested_at DESC LIMIT 1
+                """).param("id", id)
+            .query((rs, i) -> new ReversalCancellationView(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
+                    rs.getString(4), rs.getObject(5, OffsetDateTime.class), rs.getString(6), rs.getObject(7, OffsetDateTime.class),
+                    rs.getString(8)))
+            .optional().orElse(null);
         return jdbc.sql("""
                 SELECT j.journal_id, j.business_date, j.narrative, j.status, j.requested_by, j.requested_at, j.decided_by,
                        j.decision_reason, j.entry_id, j.reverse_on, r.entry_id, r.business_date, j.recurring_id, j.occurrence_date
@@ -251,8 +264,80 @@ public class ManualJournalService {
                     rs.getString(3), rs.getString(4), rs.getString(5), rs.getObject(6, OffsetDateTime.class), rs.getString(7),
                     rs.getString(8), rs.getObject(9, UUID.class), plain(debit), lines, replayed, rs.getObject(10, LocalDate.class),
                     rs.getObject(11, UUID.class), rs.getObject(12, LocalDate.class), rs.getObject(13, UUID.class),
-                    rs.getObject(14, LocalDate.class)))
+                    rs.getObject(14, LocalDate.class), cancellation))
             .optional().orElseThrow(() -> new NotFoundException("manual journal not found"));
+    }
+
+    /**
+     * Finance asks to cancel a posted journal's scheduled reversal, with a reason, while the reversal date is still
+     * after the business date (ADR-0082). Another person decides.
+     */
+    @Transactional
+    public ManualJournalView requestReversalCancellation(UUID tenantId, UUID journalId, String reason, String actor) {
+        session.bind(tenantId);
+        record J(String status, LocalDate reverseOn, boolean reversed) { }
+        J j = jdbc.sql("""
+                SELECT j.status, j.reverse_on, EXISTS (SELECT 1 FROM ledger.manual_journal_reversal r WHERE r.journal_id = j.journal_id)
+                  FROM ledger.manual_journal j WHERE j.journal_id = :id FOR UPDATE
+                """).param("id", journalId)
+            .query((rs, i) -> new J(rs.getString(1), rs.getObject(2, LocalDate.class), rs.getBoolean(3)))
+            .optional().orElseThrow(() -> new NotFoundException("manual journal not found"));
+        String why = reason == null ? "" : reason.strip();
+        if (why.length() < 10 || why.length() > 300) {
+            throw new IllegalArgumentException("give a reason of 10 to 300 characters for keeping the journal unreversed");
+        }
+        if (!"POSTED".equals(j.status()) || j.reverseOn() == null) {
+            throw new ConflictException("only a posted journal with a reversal date has a reversal to cancel");
+        }
+        if (j.reversed() || !j.reverseOn().isAfter(businessDates.current())) {
+            throw new ConflictException("the reversal is dated " + j.reverseOn() + " and can no longer be cancelled");
+        }
+        if (jdbc.sql("SELECT count(*) FROM ledger.reversal_cancellation WHERE journal_id = :id AND status IN ('REQUESTED', 'APPROVED')")
+                .param("id", journalId).query(Integer.class).single() > 0) {
+            throw new ConflictException("this journal already has a cancellation requested or approved");
+        }
+        UUID id = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO ledger.reversal_cancellation (tenant_id, cancellation_id, journal_id, reason, requested_by)
+                VALUES (tenancy.current_tenant(), :c, :j, :r, :a)
+                """).param("c", id).param("j", journalId).param("r", why).param("a", actor).update();
+        outbox.record(tenantId, "ReversalCancellationRequested", "manual_journal", journalId.toString(),
+                "{\"journalId\":\"%s\",\"cancellationId\":\"%s\"}".formatted(journalId, id), "reversal-cancel:" + id);
+        return view(journalId, false);
+    }
+
+    /** Finance or a supervisor who did not ask approves (the reversal will not be posted) or rejects with a reason. */
+    @Transactional
+    public ManualJournalView decideReversalCancellation(UUID tenantId, UUID journalId, boolean approve, String reason, String actor) {
+        session.bind(tenantId);
+        record C(UUID id, String requestedBy) { }
+        C c = jdbc.sql("""
+                SELECT cancellation_id, requested_by FROM ledger.reversal_cancellation
+                 WHERE journal_id = :j AND status = 'REQUESTED' FOR UPDATE
+                """).param("j", journalId)
+            .query((rs, i) -> new C(rs.getObject(1, UUID.class), rs.getString(2))).optional()
+            .orElseThrow(() -> new ConflictException("no cancellation of this journal's reversal is waiting for a decision"));
+        if (c.requestedBy().equals(actor)) {
+            throw new AccessDeniedException("the person who asked to cancel the reversal cannot decide it");
+        }
+        String why = reason == null || reason.isBlank() ? null : reason.strip();
+        if (!approve && (why == null || why.length() < 3)) {
+            throw new IllegalArgumentException("a rejection needs a reason");
+        }
+        if (approve) {
+            LocalDate reverseOn = jdbc.sql("SELECT reverse_on FROM ledger.manual_journal WHERE journal_id = :j").param("j", journalId)
+                .query(LocalDate.class).single();
+            if (!reverseOn.isAfter(businessDates.current())) {
+                throw new ConflictException("the reversal is dated " + reverseOn + " and can no longer be cancelled; reject the request");
+            }
+        }
+        jdbc.sql("""
+                UPDATE ledger.reversal_cancellation SET status = :s, decided_by = :a, decided_at = clock_timestamp(), decision_reason = :r
+                 WHERE cancellation_id = :c
+                """).param("s", approve ? "APPROVED" : "REJECTED").param("a", actor).param("r", why).param("c", c.id()).update();
+        outbox.record(tenantId, approve ? "ReversalCancelled" : "ReversalCancellationRejected", "manual_journal", journalId.toString(),
+                "{\"journalId\":\"%s\",\"cancellationId\":\"%s\"}".formatted(journalId, c.id()), "reversal-cancel-decision:" + c.id());
+        return view(journalId, false);
     }
 
     /** Shared with the recurring journal service (ADR-0065). */
