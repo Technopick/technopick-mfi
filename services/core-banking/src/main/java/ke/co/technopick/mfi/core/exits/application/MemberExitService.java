@@ -38,7 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class MemberExitService {
 
-    public record ExitSettingsView(int noticeDays, String refundsPayableAccount, String updatedBy, OffsetDateTime updatedAt) { }
+    public record ExitSettingsView(int noticeDays, String refundsPayableAccount, String updatedBy, OffsetDateTime updatedAt,
+                                   String exitFee, String exitFeeIncomeAccount) { }
 
     public record ExitAccountView(String accountNumber, String balance, String interestGross, String interestTax, String refund) { }
 
@@ -50,11 +51,11 @@ public class MemberExitService {
                            int noticeDays, LocalDate earliestExitDate, String status, String requestedBy, OffsetDateTime requestedAt,
                            String decidedBy, OffsetDateTime decidedAt, String decisionReason, LocalDate businessDate,
                            String refundTotal, UUID entryId, List<String> blockers, List<ExitAccountView> accounts,
-                           RefundPaymentView payment) { }
+                           RefundPaymentView payment, String exitFee) { }
 
     /** Where a member stands: what would stop them leaving and what they would be refunded today. */
     public record MemberExitPosition(String customerNumber, String memberName, String memberStatus, List<String> blockers,
-                                     List<ExitAccountView> accounts, String refundToday, ExitView openExit) { }
+                                     List<ExitAccountView> accounts, String refundToday, ExitView openExit, String exitFeeToday) { }
 
     record Account(UUID id, String number, String control, String branch, String currency, BigDecimal balance, BigDecimal interest,
                    BigDecimal tax, String payable, String taxAccount) { }
@@ -81,20 +82,52 @@ public class MemberExitService {
 
     @Transactional
     public ExitSettingsView saveSettings(UUID tenantId, int noticeDays, String refundsPayable, String actor) {
+        return saveSettings(tenantId, noticeDays, refundsPayable, null, null, actor);
+    }
+
+    /**
+     * The exit fee (ADR-0083) is a flat amount taken from the refund, never more than the member has; 0 means none. Left out,
+     * the fee and its income account keep their current values.
+     */
+    @Transactional
+    public ExitSettingsView saveSettings(UUID tenantId, int noticeDays, String refundsPayable, BigDecimal exitFee, String feeAccount,
+                                         String actor) {
         session.bind(tenantId);
+        if (exitFee != null && (exitFee.signum() < 0 || exitFee.compareTo(new BigDecimal("100000")) > 0 || exitFee.scale() > 2)) {
+            throw new IllegalArgumentException("the exit fee is 0 to 100,000 with at most 2 decimals");
+        }
+        String account = feeAccount == null || feeAccount.isBlank() ? null : feeAccount.strip();
+        Optional<ExitSettingsView> current = settingsView();
+        BigDecimal feeAfter = exitFee != null ? exitFee : current.map(v -> new BigDecimal(v.exitFee())).orElse(BigDecimal.ZERO);
+        String accountAfter = account != null ? account : current.map(ExitSettingsView::exitFeeIncomeAccount).orElse(null);
+        if (feeAfter.signum() > 0 && accountAfter == null) {
+            throw new IllegalArgumentException("an exit fee needs its fee income account");
+        }
         jdbc.sql("""
-                INSERT INTO membership.exit_settings (tenant_id, notice_days, gl_refunds_payable, updated_by)
-                VALUES (tenancy.current_tenant(), :n, :g, :a)
+                INSERT INTO membership.exit_settings (tenant_id, notice_days, gl_refunds_payable, updated_by, exit_fee, gl_exit_fee_income)
+                VALUES (tenancy.current_tenant(), :n, :g, :a, COALESCE(CAST(:fee AS numeric), 0), CAST(:fa AS varchar))
                 ON CONFLICT (tenant_id) DO UPDATE SET notice_days = EXCLUDED.notice_days, gl_refunds_payable = EXCLUDED.gl_refunds_payable,
+                       exit_fee = COALESCE(CAST(:fee AS numeric), membership.exit_settings.exit_fee),
+                       gl_exit_fee_income = COALESCE(CAST(:fa AS varchar), membership.exit_settings.gl_exit_fee_income),
                        updated_by = EXCLUDED.updated_by, updated_at = clock_timestamp()
-                """).param("n", noticeDays).param("g", refundsPayable).param("a", actor).update();
+                """).param("n", noticeDays).param("g", refundsPayable).param("a", actor).param("fee", exitFee).param("fa", account)
+            .update();
         return settingsView().orElseThrow();
     }
 
     private Optional<ExitSettingsView> settingsView() {
-        return jdbc.sql("SELECT notice_days, gl_refunds_payable, updated_by, updated_at FROM membership.exit_settings")
-            .query((rs, n) -> new ExitSettingsView(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getObject(4, OffsetDateTime.class)))
+        return jdbc.sql("""
+                SELECT notice_days, gl_refunds_payable, updated_by, updated_at, exit_fee, gl_exit_fee_income FROM membership.exit_settings
+                """)
+            .query((rs, n) -> new ExitSettingsView(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getObject(4, OffsetDateTime.class),
+                    m(rs.getBigDecimal(5)), rs.getString(6)))
             .optional();
+    }
+
+    /** The exit fee charged on a refund of {@code total}: the fee in force, never more than the refund. */
+    private BigDecimal feeOn(BigDecimal total) {
+        BigDecimal fee = settingsView().map(v -> new BigDecimal(v.exitFee())).orElse(BigDecimal.ZERO);
+        return fee.min(total).max(BigDecimal.ZERO);
     }
 
     // ------------------------------------------------------------------ position and requests
@@ -110,8 +143,9 @@ public class MemberExitService {
         BigDecimal total = accounts.stream().map(MemberExitService::refund).reduce(BigDecimal.ZERO, BigDecimal::add);
         ExitView open = jdbc.sql(EXIT + " WHERE r.customer_id = :c AND r.status IN ('REQUESTED', 'APPROVED') ORDER BY r.requested_at DESC LIMIT 1")
             .param("c", c.id()).query((rs, n) -> exitRow(rs)).optional().map(this::withDetail).orElse(null);
+        BigDecimal fee = "EXITED".equals(c.status()) ? BigDecimal.ZERO : feeOn(total);
         return new MemberExitPosition(customerNumber, c.name(), c.status(), "EXITED".equals(c.status()) ? List.of() : blockers(c.id()),
-                accounts.stream().map(MemberExitService::accountView).toList(), m(total), open);
+                accounts.stream().map(MemberExitService::accountView).toList(), m(total.subtract(fee)), open, m(fee));
     }
 
     @Transactional
@@ -203,9 +237,18 @@ public class MemberExitService {
             }
             refundsByBranch.merge(a.branch(), refund(a), BigDecimal::add);
         }
+        // The exit fee (ADR-0083) comes out of the refund, branch by branch until it is covered.
+        BigDecimal fee = feeOn(total);
+        BigDecimal feeLeft = fee;
         for (Map.Entry<String, BigDecimal> r : refundsByBranch.entrySet()) {
-            if (r.getValue().signum() > 0) {
-                lines.add(JournalLine.credit(s.refundsPayableAccount(), money(r.getValue(), currency), r.getKey()));
+            BigDecimal take = feeLeft.min(r.getValue()).max(BigDecimal.ZERO);
+            feeLeft = feeLeft.subtract(take);
+            if (take.signum() > 0) {
+                lines.add(JournalLine.credit(s.exitFeeIncomeAccount(), money(take, currency), r.getKey()));
+            }
+            BigDecimal refund = r.getValue().subtract(take);
+            if (refund.signum() > 0) {
+                lines.add(JournalLine.credit(s.refundsPayableAccount(), money(refund, currency), r.getKey()));
             }
         }
         UUID entryId = null;
@@ -216,8 +259,10 @@ public class MemberExitService {
         }
         jdbc.sql("""
                 UPDATE membership.exit_request SET status = 'APPROVED', decided_by = :a, decided_at = clock_timestamp(), business_date = :d,
-                       gl_refunds_payable = :g, refund_total = :t, entry_id = :e WHERE exit_id = :id
-                """).param("a", actor).param("d", today).param("g", s.refundsPayableAccount()).param("t", total).param("e", entryId)
+                       gl_refunds_payable = :g, refund_total = :t, entry_id = :e, exit_fee = :fee, gl_exit_fee_income = :fa
+                 WHERE exit_id = :id
+                """).param("a", actor).param("d", today).param("g", s.refundsPayableAccount()).param("t", total.subtract(fee))
+            .param("e", entryId).param("fee", fee).param("fa", fee.signum() > 0 ? s.exitFeeIncomeAccount() : null)
             .param("id", exitId).update();
         for (Account a : accounts) {
             jdbc.sql("""
@@ -401,7 +446,7 @@ public class MemberExitService {
             .optional().orElse(null);
         return new ExitView(e.exitId(), e.customerNumber(), e.memberName(), e.reason(), e.requestedOn(), e.noticeDays(), e.earliestExitDate(),
                 e.status(), e.requestedBy(), e.requestedAt(), e.decidedBy(), e.decidedAt(), e.decisionReason(), e.businessDate(),
-                e.refundTotal(), e.entryId(), blockers, accounts, payment);
+                e.refundTotal(), e.entryId(), blockers, accounts, payment, e.exitFee());
     }
 
     private static final String EXIT = """
@@ -416,7 +461,7 @@ public class MemberExitService {
                 rs.getObject("earliest_exit_date", LocalDate.class), rs.getString("status"), rs.getString("requested_by"),
                 rs.getObject("requested_at", OffsetDateTime.class), rs.getString("decided_by"), rs.getObject("decided_at", OffsetDateTime.class),
                 rs.getString("decision_reason"), rs.getObject("business_date", LocalDate.class), m(rs.getBigDecimal("refund_total")),
-                rs.getObject("entry_id", UUID.class), List.of(), List.of(), null);
+                rs.getObject("entry_id", UUID.class), List.of(), List.of(), null, m(rs.getBigDecimal("exit_fee")));
     }
 
     private static List<String> strings(Array a) throws SQLException {

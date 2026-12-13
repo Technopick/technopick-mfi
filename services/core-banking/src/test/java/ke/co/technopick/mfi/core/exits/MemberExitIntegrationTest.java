@@ -113,7 +113,8 @@ class MemberExitIntegrationTest {
                 SELECT set_config('app.tenant_id', '%1$s', false);
                 INSERT INTO ledger.gl_account (tenant_id, account_code, name, account_class, currency) VALUES
                   ('%1$s', '2450-MEMBER-REFUNDS', 'Member refunds payable', 'LIABILITY', 'KES'),
-                  ('%1$s', '1020-BANK-TEST', 'Bank (test)', 'ASSET', 'KES');
+                  ('%1$s', '1020-BANK-TEST', 'Bank (test)', 'ASSET', 'KES'),
+                  ('%1$s', '4300-EXIT-FEES', 'Member exit fees', 'INCOME', 'KES');
                 INSERT INTO customer.customer (tenant_id, customer_id, customer_number, idempotency_key, first_name, last_name,
                     date_of_birth, id_type, id_number, msisdn, branch_code, consent_version, consent_at, created_by)
                 VALUES ('%1$s', 'c0000000-0000-0000-0000-000000009801', '%2$s', 'exit-leaver', 'Member', 'Leaver', date '1979-02-02',
@@ -159,13 +160,28 @@ class MemberExitIntegrationTest {
             .andExpect(status().is(422)).andExpect(jsonPath("$.code").value("EXIT_SETTINGS_INVALID"));
         mvc.perform(put(P + "/settings").with(FIN).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"noticeDays\":2,\"refundsPayableAccount\":\"2450-MEMBER-REFUNDS\"}"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.noticeDays").value(2));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.noticeDays").value(2)).andExpect(jsonPath("$.exitFee").value("0.00"));
+        // An exit fee of 500 (ADR-0083): it needs an INCOME account; left out later, it keeps its value.
+        String fee = "{\"noticeDays\":2,\"refundsPayableAccount\":\"2450-MEMBER-REFUNDS\",\"exitFee\":\"500\"%s}";
+        mvc.perform(put(P + "/settings").with(FIN).contentType(MediaType.APPLICATION_JSON).content(fee.formatted("")))
+            .andExpect(status().isBadRequest());
+        mvc.perform(put(P + "/settings").with(FIN).contentType(MediaType.APPLICATION_JSON)
+                .content(fee.formatted(",\"exitFeeIncomeAccount\":\"1020-BANK-TEST\"")))
+            .andExpect(status().is(422)).andExpect(jsonPath("$.code").value("EXIT_FEE_ACCOUNT"));
+        mvc.perform(put(P + "/settings").with(FIN).contentType(MediaType.APPLICATION_JSON)
+                .content(fee.formatted(",\"exitFeeIncomeAccount\":\"4300-EXIT-FEES\"")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.exitFee").value("500.00"));
+        mvc.perform(put(P + "/settings").with(FIN).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"noticeDays\":2,\"refundsPayableAccount\":\"2450-MEMBER-REFUNDS\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.exitFee").value("500.00"))
+            .andExpect(jsonPath("$.exitFeeIncomeAccount").value("4300-EXIT-FEES"));
 
         // A member with a loan is told what stops them; the leaver has nothing outstanding.
         mvc.perform(get(P + "/members/" + member1).with(TELLER)).andExpect(status().isOk())
             .andExpect(jsonPath("$.blockers").value(hasItem("1 loan(s) not yet repaid")));
         mvc.perform(get(P + "/members/" + LEAVER).with(TELLER)).andExpect(status().isOk())
-            .andExpect(jsonPath("$.blockers.length()").value(0)).andExpect(jsonPath("$.refundToday").value("20000.00"));
+            .andExpect(jsonPath("$.blockers.length()").value(0)).andExpect(jsonPath("$.refundToday").value("19500.00"))
+            .andExpect(jsonPath("$.exitFeeToday").value("500.00"));
 
         // The request: notice copied; one at a time; another person approves, after the notice.
         String asked = mvc.perform(post(P).with(OFFICER).contentType(MediaType.APPLICATION_JSON)
@@ -186,9 +202,10 @@ class MemberExitIntegrationTest {
         }
         mvc.perform(get(P + "/members/" + LEAVER).with(MANAGER)).andExpect(status().isOk())
             .andExpect(jsonPath("$.accounts[0].interestGross").value("6.58")).andExpect(jsonPath("$.accounts[0].interestTax").value("0.99"))
-            .andExpect(jsonPath("$.refundToday").value("20005.59"));
+            .andExpect(jsonPath("$.refundToday").value("19505.59"));
         mvc.perform(post(P + "/" + exitId + "/approve").with(MANAGER)).andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("APPROVED")).andExpect(jsonPath("$.refundTotal").value("20005.59"))
+            .andExpect(jsonPath("$.status").value("APPROVED")).andExpect(jsonPath("$.refundTotal").value("19505.59"))
+            .andExpect(jsonPath("$.exitFee").value("500.00"))
             .andExpect(jsonPath("$.accounts[0].refund").value("20005.59")).andExpect(jsonPath("$.businessDate").value("2026-11-30"));
         assertEquals("EXITED", owner().queryForObject("SELECT status FROM customer.customer WHERE customer_number = ?", String.class, LEAVER));
         assertEquals("CLOSED", owner().queryForObject("SELECT status FROM savings.deposit_account WHERE account_number = ?", String.class,
@@ -199,7 +216,10 @@ class MemberExitIntegrationTest {
             .andExpect(status().isConflict());
         mvc.perform(get("/api/v1/accounting/reconciliation").with(FIN)).andExpect(status().isOk())
             .andExpect(jsonPath("$.differences").value(0))
-            .andExpect(jsonPath("$.results[?(@.checkCode == 'MEMBER_REFUNDS_PAYABLE')].ledgerBalance").value(hasItem("20005.59")));
+            .andExpect(jsonPath("$.results[?(@.checkCode == 'MEMBER_REFUNDS_PAYABLE')].ledgerBalance").value(hasItem("19505.59")));
+        assertEquals(0, new java.math.BigDecimal("500").compareTo(owner().queryForObject(
+                "SELECT sum(CASE side WHEN 'C' THEN amount ELSE -amount END) FROM ledger.journal_line WHERE account_code = '4300-EXIT-FEES'",
+                java.math.BigDecimal.class)));
         mvc.perform(post("/api/v1/accounting/manual-journals").with(FIN).contentType(MediaType.APPLICATION_JSON).content("""
                 {"idempotencyKey":"mj-refund","businessDate":"2026-11-30","narrative":"Refund paid by hand",
                  "lines":[{"accountCode":"2450-MEMBER-REFUNDS","side":"DEBIT","amount":"100.00","branchCode":"NBO01"},
@@ -215,7 +235,7 @@ class MemberExitIntegrationTest {
         String recorded = mvc.perform(post(P + "/" + exitId + "/refund-payments").with(FIN).contentType(MediaType.APPLICATION_JSON)
                 .content(refund.formatted("r1", "1020-BANK-TEST")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.payment.status").value("REQUESTED"))
-            .andExpect(jsonPath("$.payment.amount").value("20005.59")).andReturn().getResponse().getContentAsString();
+            .andExpect(jsonPath("$.payment.amount").value("19505.59")).andReturn().getResponse().getContentAsString();
         String paymentId = JsonPath.read(recorded, "$.payment.paymentId");
         mvc.perform(post(P + "/" + exitId + "/refund-payments").with(FIN2).contentType(MediaType.APPLICATION_JSON)
                 .content(refund.formatted("r2", "1020-BANK-TEST"))).andExpect(status().isConflict());

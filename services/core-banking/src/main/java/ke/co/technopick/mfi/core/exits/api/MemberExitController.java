@@ -33,7 +33,9 @@ public class MemberExitController {
     static final String STAFF = "hasAnyRole('TELLER', 'LOAN_OFFICER', 'BRANCH_MANAGER', 'OPERATIONS', 'SUPERVISOR', 'FINANCE')";
 
     public record ExitSettingsRequest(@NotNull @Min(0) @Max(365) Integer noticeDays,
-                                      @NotBlank @Size(max = 40) String refundsPayableAccount) { }
+                                      @NotBlank @Size(max = 40) String refundsPayableAccount,
+                                      @Pattern(regexp = "^[0-9]{1,6}(\\.[0-9]{1,2})?$") String exitFee,
+                                      @Size(max = 40) String exitFeeIncomeAccount) { }
 
     public record ExitRequestCreate(@NotBlank @Size(max = 64) String idempotencyKey,
                                     @NotBlank @Pattern(regexp = "^CU[0-9]{2}-[0-9]{7}$") String customerNumber,
@@ -63,7 +65,8 @@ public class MemberExitController {
     @PutMapping(path = "/settings", consumes = "application/json")
     @PreAuthorize("hasRole('FINANCE')")
     public ExitSettingsView saveSettings(@Valid @RequestBody ExitSettingsRequest r) {
-        return exits.saveSettings(caller.tenantId(), r.noticeDays(), r.refundsPayableAccount().strip(), caller.actor());
+        return exits.saveSettings(caller.tenantId(), r.noticeDays(), r.refundsPayableAccount().strip(),
+                r.exitFee() == null ? null : new java.math.BigDecimal(r.exitFee()), r.exitFeeIncomeAccount(), caller.actor());
     }
 
     @GetMapping("/members/{customerNumber}")
