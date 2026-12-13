@@ -161,10 +161,16 @@ public class CashOrderService {
                     gl_cash_in_transit, gl_bank, requested_by, business_date)
                 VALUES (tenancy.current_tenant(), :id, :k, :b, :c, :d, :a, :r, :cit, :bank, :by, :day)
                 """).param("id", id).param("k", idempotencyKey).param("b", branchCode).param("c", ccy).param("d", direction.name())
-            .param("a", value).param("r", reason.strip()).param("cit", s.cashInTransitAccount()).param("bank", s.bankAccount())
+            .param("a", value).param("r", reason.strip()).param("cit", s.cashInTransitAccount()).param("bank", bankFor(branchCode))
             .param("by", actor).param("day", businessDates.current()).update();
         event(tenantId, "CashOrderRequested", id, "requested");
         return view(id);
+    }
+
+    /** The bank account a branch's cash orders use: the branch's own or the institution's (ADR-0078). */
+    private String bankFor(String branchCode) {
+        return jdbc.sql("SELECT savings.bank_account_for(tenancy.current_tenant(), :b, 'CASH_ORDER')").param("b", branchCode)
+            .query(String.class).single();
     }
 
     @Transactional

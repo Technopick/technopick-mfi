@@ -104,7 +104,7 @@ public class AccountClosureService {
         if (st.payable() != null && f.msisdn() != null) {
             methods.add(Method.MPESA);
         }
-        if (st.bank() != null) {
+        if (st.payable() != null && bankFor(f.branch()) != null) {
             methods.add(Method.BANK);
         }
         return new ClosureQuote(f.number(), f.customerNumber(), f.currency(), f.status(), plain(f.balance()), plain(f.interest()),
@@ -144,7 +144,7 @@ public class AccountClosureService {
         String bankGl = null;
         BankDetails details = null;
         if (method == Method.MPESA || method == Method.BANK) {
-            if (st.payable() == null || (method == Method.BANK && st.bank() == null)) {
+            if (st.payable() == null || (method == Method.BANK && bankFor(f.branch()) == null)) {
                 throw new ConflictException("finance has not set up " + (method == Method.BANK ? "bank" : "M-Pesa")
                         + " payouts for closures (Account closures, settings)");
             }
@@ -161,7 +161,7 @@ public class AccountClosureService {
                 throw new IllegalArgumentException("give the bank, the account number (4 to 34 letters, digits or dashes) and the "
                         + "account name");
             }
-            bankGl = st.bank();
+            bankGl = bankFor(f.branch());
         } else if (method == Method.TRANSFER) {
             if (payoutAccountNumber == null || payoutAccountNumber.isBlank()) {
                 throw new IllegalArgumentException("name the member's account that receives the money");
@@ -584,6 +584,12 @@ public class AccountClosureService {
         return jdbc.sql("SELECT gl_payouts_payable, gl_bank, fee, gl_fee_income FROM savings.closure_settings")
             .query((rs, i) -> new Settings(rs.getString(1), rs.getString(2), rs.getBigDecimal(3), rs.getString(4)))
             .optional().orElse(Settings.NONE);
+    }
+
+    /** The bank account bank payouts at a branch are paid from: the branch's own or the institution's (ADR-0078). */
+    private String bankFor(String branch) {
+        return jdbc.sql("SELECT savings.bank_account_for(tenancy.current_tenant(), :b, 'CLOSURE')").param("b", branch)
+            .query(String.class).optional().orElse(null);
     }
 
     private static String mask(String msisdn) {

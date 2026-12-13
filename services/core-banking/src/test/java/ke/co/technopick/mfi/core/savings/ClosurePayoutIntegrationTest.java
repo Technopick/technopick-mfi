@@ -110,6 +110,7 @@ class ClosurePayoutIntegrationTest {
                 SELECT set_config('app.tenant_id', '%1$s', false);
                 INSERT INTO ledger.gl_account (tenant_id, account_code, name, account_class, currency) VALUES
                   ('%1$s', '1020-BANK-TEST', 'Bank (test)', 'ASSET', 'KES'),
+                  ('%1$s', '1021-BANK-NBO01-TEST', 'Bank of branch NBO01 (test)', 'ASSET', 'KES'),
                   ('%1$s', '2980-CLOSURE-PAYOUTS-TEST', 'Closure payouts payable (test)', 'LIABILITY', 'KES'),
                   ('%1$s', '4700-CLOSURE-FEES-TEST', 'Closure fees (test)', 'INCOME', 'KES'),
                   ('%1$s', '1131-MPESA-B2C-TEST', 'M-Pesa B2C clearing (test)', 'ASSET', 'KES');
@@ -194,6 +195,19 @@ class ClosurePayoutIntegrationTest {
             .andExpect(jsonPath("$.fee").value("150.00")).andExpect(jsonPath("$.payout").value("19850.00"))
             .andExpect(jsonPath("$.payoutMethods.length()").value(4)).andExpect(jsonPath("$.msisdnMasked").value("2547*****821"));
 
+        // Branch NBO01 gets its own bank account (ADR-0078): finance only, not a vault; bank payouts there use it.
+        mvc.perform(put(S + "/branch-bank-accounts/NBO01").with(TELLER).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"bankAccount\":\"1021-BANK-NBO01-TEST\"}")).andExpect(status().isForbidden());
+        mvc.perform(put(S + "/branch-bank-accounts/NBO01").with(FIN).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"bankAccount\":\"1000-VAULT-NBO01\"}")).andExpect(status().isUnprocessableContent())
+            .andExpect(jsonPath("$.code").value("BRANCH_BANK_ACCOUNT"));
+        mvc.perform(put(S + "/branch-bank-accounts/NBO01").with(FIN).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"bankAccount\":\"1021-BANK-NBO01-TEST\"}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.closureBank").value("1021-BANK-NBO01-TEST"));
+        mvc.perform(get(S + "/branch-bank-accounts/history").with(OPS)).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].branchCode").value("NBO01")).andExpect(jsonPath("$[0].to").value("1021-BANK-NBO01-TEST"))
+            .andExpect(jsonPath("$[0].changedBy").value("user:fin-1"));
+
         // A bank payout needs the bank details; M-Pesa goes to the registered phone.
         send(TELLER, "/account-closures", ask("p1", a, "BANK", ""), 400);
         String bank = send(TELLER, "/account-closures", ask("p2", a, "BANK", BANK), 200);
@@ -239,10 +253,11 @@ class ClosurePayoutIntegrationTest {
         assertEquals("SKL1A2B3C4", JsonPath.read(paidMpesa, "$.paidReference"));
         send(FIN, "/account-closures/" + JsonPath.read(small, "$.closureId") + "/payment", "{\"reference\":\"FT26003\"}", 409);
 
-        // Payable is cleared to the bank and the B2C clearing account; everything reconciles.
+        // Payable is cleared to the branch's bank and the B2C clearing account; the institution's bank is untouched.
         assertEquals(0, BigDecimal.ZERO.compareTo(gl("2980-CLOSURE-PAYOUTS-TEST")));
         assertEquals(0, new BigDecimal("14850").compareTo(gl("1131-MPESA-B2C-TEST")));
-        assertEquals(0, new BigDecimal("-15200").compareTo(gl("1020-BANK-TEST")));
+        assertEquals(0, new BigDecimal("-35050").compareTo(gl("1020-BANK-TEST")));
+        assertEquals(0, new BigDecimal("19850").compareTo(gl("1021-BANK-NBO01-TEST")));
         mvc.perform(get(S + "/account-closures?awaitingPayment=true").with(FIN)).andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(0));
         mvc.perform(post("/api/v1/end-of-day/run").with(OPS)).andExpect(status().isOk())
