@@ -6,6 +6,7 @@ import { actorOf, hasAnyRole } from "../auth/session";
 import { Empty, Loading, Money, OwnItemNote, ProblemBox, Section, Status, when } from "../components/ui";
 import { useAction, useLoad } from "../hooks";
 import { formatAmount } from "../money";
+import { InsiderLendingSection, ProductAccessSection } from "./InsiderLendingSections";
 
 type Insider = Schemas["InsiderView"];
 type Item = Schemas["OffBalanceItemView"];
@@ -43,6 +44,7 @@ export function DisclosureRegistersPage() {
   const [position, setPosition] = useState("");
   const [insiderFrom, setInsiderFrom] = useState("");
   const [insiderWhy, setInsiderWhy] = useState("");
+  const [staffLogin, setStaffLogin] = useState("");
   const insiderReady = member.trim() !== "" && position.trim().length >= 2 && insiderFrom !== "" && insiderWhy.trim().length >= 5;
 
   // item form
@@ -58,13 +60,15 @@ export function DisclosureRegistersPage() {
   async function recordInsider(e: FormEvent) {
     e.preventDefault();
     const r = await action.run(() => api.post<Insider>(`${BASE}/insiders`, {
-      customerNumber: member.trim(), category, position: position.trim(), reason: insiderWhy.trim(), fromDate: insiderFrom }));
+      customerNumber: member.trim(), category, position: position.trim(), reason: insiderWhy.trim(), fromDate: insiderFrom,
+      staffLogin: staffLogin.trim() || undefined }));
     if (r) {
       setNotice(`${r.customerNumber} recorded as ${CATEGORY_TEXT[r.category ?? ""]?.toLowerCase()} from ${r.fromDate}. Another person must confirm it.`);
       setMember("");
       setPosition("");
       setInsiderFrom("");
       setInsiderWhy("");
+      setStaffLogin("");
       insiders.reload();
     }
   }
@@ -153,6 +157,8 @@ export function DisclosureRegistersPage() {
             </select></label>
             <label>Position<input value={position} onChange={(e) => setPosition(e.target.value)} maxLength={80} /></label>
             <label>Insider from<input type="date" value={insiderFrom} onChange={(e) => setInsiderFrom(e.target.value)} /></label>
+            <label>Their sign-in here, if any<input value={staffLogin} onChange={(e) => setStaffLogin(e.target.value)} maxLength={95}
+              placeholder="e.g. jane.wanjiru" /></label>
             <label className="wide">Reason or source<input value={insiderWhy} onChange={(e) => setInsiderWhy(e.target.value)} maxLength={300} /></label>
           </div>
           <div className="actions"><button type="submit" disabled={action.busy || !insiderReady}>Record insider</button></div>
@@ -162,7 +168,7 @@ export function DisclosureRegistersPage() {
             <thead><tr><th>Member</th><th>Type</th><th>Dates</th><th className="num">Loans</th><th>Status</th><th>Recorded</th><th /></tr></thead>
             <tbody>{insiders.data.map((x) => (
               <tr key={x.insiderId}>
-                <td>{x.customerNumber} {x.memberName}<div className="small muted">{x.position}</div></td>
+                <td>{x.customerNumber} {x.memberName}<div className="small muted">{x.position}{x.staffLogin ? `; signs in as ${x.staffLogin}` : ""}</div></td>
                 <td>{CATEGORY_TEXT[x.category ?? ""]}</td>
                 <td>{x.fromDate} to {x.lastDay ?? "now"}</td>
                 <td className="num">{x.loans ? <Money amount={x.outstandingPrincipal} /> : "none"}
@@ -226,6 +232,8 @@ export function DisclosureRegistersPage() {
           </table>
         )}
       </Section>
+      <InsiderLendingSection />
+      <ProductAccessSection />
     </>
   );
 }

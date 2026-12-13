@@ -346,6 +346,9 @@ describe("screens", () => {
       "GET /api/v1/regulatory/insiders": () => [director, confirmed ? { ...pending, status: "ACTIVE", decidedBy: "user:fin-1" } : pending],
       "GET /api/v1/regulatory/off-balance-items": () => [],
       "GET /api/v1/regulatory/insider-settings": () => ({ insidersMayGuarantee: allowed }),
+      "GET /api/v1/regulatory/insider-lending": () => ({ asOf: "2026-12-12", insiders: 1, insidersWithLoans: 0, loans: 0,
+        outstandingPrincipal: "0.00", nonPerformingLoans: 0, insidersWithNonPerformingLoans: 0, restrictedProductLoans: 0, lines: [] }),
+      "GET /api/v1/regulatory/loan-product-access": () => [],
       "POST /api/v1/regulatory/insiders/in-2/confirm": () => { confirmed = true; return { ...pending, status: "ACTIVE" }; },
       "POST /api/v1/regulatory/off-balance-items": (body) => ({ itemId: "ob-1", status: "PENDING", currency: "KES",
         ...(body as object) }),
@@ -2630,5 +2633,46 @@ describe("screens", () => {
     expect(screen.getByText(/1 check\(s\) waiting for the provider/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save settings" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Release" })).toBeNull();
+  });
+
+  it("shows the insider lending report with non-performing loans first, and lets finance restrict a product", async () => {
+    let open = true;
+    const line = (loan: string, np: boolean) => ({ customerNumber: "CU26-0000002", memberName: "Wanjiku Kamau", category: "DIRECTOR",
+      staffLogin: "user:wanjiku", loanNumber: loan, productCode: "BIASHARA", productOpenToAllMembers: true, annualRate: "14.00",
+      principal: "20000.00", outstandingPrincipal: "12000.00", arrearsAmount: np ? "3000.00" : "0.00", daysPastDue: np ? 120 : 0,
+      classification: np ? "DOUBTFUL" : "NORMAL", nonPerforming: np, submittedBy: "user:lo-1", approvedBy: np ? "user:wanjiku" : "user:bm-1",
+      ownApproval: np, currency: "KES" });
+    const report = (asOf: string) => ({ asOf, insiders: 2, insidersWithLoans: 1, loans: 2, outstandingPrincipal: "24000.00",
+      nonPerformingLoans: 1, insidersWithNonPerformingLoans: 1, restrictedProductLoans: 0,
+      lines: [line("LN26-0000007", true), line("LN26-0000003", false)] });
+    const fake = fakeApi({
+      "GET /api/v1/regulatory/insiders": () => [],
+      "GET /api/v1/regulatory/off-balance-items": () => [],
+      "GET /api/v1/regulatory/insider-settings": () => ({ insidersMayGuarantee: false }),
+      "GET /api/v1/regulatory/insider-lending": () => report("2026-12-12"),
+      "GET /api/v1/regulatory/insider-lending?date=2026-11-30": () => report("2026-11-30"),
+      "GET /api/v1/regulatory/loan-product-access": () => [{ productCode: "STAFF", name: "Staff loan", openToAllMembers: open,
+        ...(open ? {} : { changedBy: "user:fin-1", changedAt: "2026-12-13T09:00:00Z", reason: "Only staff may take it" }) }],
+      "PUT /api/v1/regulatory/loan-product-access/STAFF": () => { open = false;
+        return { productCode: "STAFF", name: "Staff loan", openToAllMembers: false }; },
+    });
+    renderAt("/regulatory/insiders", session("fin-1", "FINANCE"), fake.api);
+    expect((await screen.findByText(/1 insider\(s\) have 1 non-performing/)).textContent).toContain("tell the CEO and the board");
+    expect(screen.getByText(/At 2026-12-12: 2 insider\(s\), 1 with loans; 2 loan\(s\)/)).toBeTruthy();
+    expect(screen.getByText("own approval")).toBeTruthy();
+    const rows = screen.getAllByRole("row").map((r) => r.textContent ?? "");
+    expect(rows.findIndex((t) => t.includes("LN26-0000007"))).toBeLessThan(rows.findIndex((t) => t.includes("LN26-0000003")));
+
+    fireEvent.change(screen.getByLabelText("Closed day"), { target: { value: "2026-11-30" } });
+    await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(await screen.findByText(/At 2026-11-30/)).toBeTruthy();
+
+    const restrict = screen.getByRole("button", { name: "Restrict" }) as HTMLButtonElement;
+    expect(restrict.disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText("Reason for STAFF"), "Only staff may take it");
+    await userEvent.click(restrict);
+    expect((await screen.findByRole("status")).textContent).toContain("STAFF is no longer open to all members");
+    expect(fake.calls.find((c) => c.method === "PUT")?.body).toEqual({ openToAllMembers: false, reason: "Only staff may take it" });
+    expect(await screen.findByText("no - insiders cannot borrow on it")).toBeTruthy();
   });
 });

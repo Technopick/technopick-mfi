@@ -4761,6 +4761,108 @@
         },
         "type": "object"
       },
+      "InsiderLendingReport": {
+        "properties": {
+          "asOf": {
+            "format": "date",
+            "type": "string"
+          },
+          "insiders": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "insidersWithLoans": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "insidersWithNonPerformingLoans": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/InsiderLoanLine"
+            },
+            "type": "array"
+          },
+          "loans": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "nonPerformingLoans": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "outstandingPrincipal": {
+            "type": "string"
+          },
+          "restrictedProductLoans": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "InsiderLoanLine": {
+        "properties": {
+          "annualRate": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "string"
+          },
+          "arrearsAmount": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "classification": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customerNumber": {
+            "type": "string"
+          },
+          "daysPastDue": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "loanNumber": {
+            "type": "string"
+          },
+          "memberName": {
+            "type": "string"
+          },
+          "nonPerforming": {
+            "type": "boolean"
+          },
+          "outstandingPrincipal": {
+            "type": "string"
+          },
+          "ownApproval": {
+            "type": "boolean"
+          },
+          "principal": {
+            "type": "string"
+          },
+          "productCode": {
+            "type": "string"
+          },
+          "productOpenToAllMembers": {
+            "type": "boolean"
+          },
+          "staffLogin": {
+            "type": "string"
+          },
+          "submittedBy": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "InsiderRequest": {
         "properties": {
           "category": {
@@ -4787,6 +4889,11 @@
           "reason": {
             "maxLength": 300,
             "minLength": 5,
+            "type": "string"
+          },
+          "staffLogin": {
+            "maxLength": 100,
+            "minLength": 0,
             "type": "string"
           }
         },
@@ -4887,6 +4994,9 @@
             "type": "string"
           },
           "recordedBy": {
+            "type": "string"
+          },
+          "staffLogin": {
             "type": "string"
           },
           "status": {
@@ -5352,6 +5462,47 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "LoanProductAccess": {
+        "properties": {
+          "changedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "changedBy": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "openToAllMembers": {
+            "type": "boolean"
+          },
+          "productCode": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LoanProductAccessRequest": {
+        "properties": {
+          "openToAllMembers": {
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 300,
+            "minLength": 5,
+            "type": "string"
+          }
+        },
+        "required": [
+          "openToAllMembers",
+          "reason"
+        ],
         "type": "object"
       },
       "LoanQuote": {
@@ -18692,6 +18843,37 @@
         ]
       }
     },
+    "/api/v1/regulatory/insider-lending": {
+      "get": {
+        "operationId": "InsiderLending_report",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsiderLendingReport"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "insider-lending-controller"
+        ]
+      }
+    },
     "/api/v1/regulatory/insider-settings": {
       "get": {
         "operationId": "DisclosureRegister_insiderSettings",
@@ -18921,6 +19103,69 @@
         },
         "tags": [
           "disclosure-register-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/loan-product-access": {
+      "get": {
+        "operationId": "InsiderLending_productAccess",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LoanProductAccess"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "insider-lending-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/loan-product-access/{productCode}": {
+      "put": {
+        "operationId": "InsiderLending_setProductAccess",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productCode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoanProductAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoanProductAccess"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "insider-lending-controller"
         ]
       }
     },

@@ -3220,6 +3220,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/regulatory/insider-lending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InsiderLending_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/regulatory/insider-settings": {
         parameters: {
             query?: never;
@@ -3294,6 +3310,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["DisclosureRegister_rejectInsider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/loan-product-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InsiderLending_productAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/loan-product-access/{productCode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["InsiderLending_setProductAccess"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6335,6 +6383,45 @@ export interface components {
             totalExpenses?: string;
             totalIncome?: string;
         };
+        InsiderLendingReport: {
+            /** Format: date */
+            asOf?: string;
+            /** Format: int32 */
+            insiders?: number;
+            /** Format: int32 */
+            insidersWithLoans?: number;
+            /** Format: int32 */
+            insidersWithNonPerformingLoans?: number;
+            lines?: components["schemas"]["InsiderLoanLine"][];
+            /** Format: int32 */
+            loans?: number;
+            /** Format: int32 */
+            nonPerformingLoans?: number;
+            outstandingPrincipal?: string;
+            /** Format: int32 */
+            restrictedProductLoans?: number;
+        };
+        InsiderLoanLine: {
+            annualRate?: string;
+            approvedBy?: string;
+            arrearsAmount?: string;
+            category?: string;
+            classification?: string;
+            currency?: string;
+            customerNumber?: string;
+            /** Format: int32 */
+            daysPastDue?: number;
+            loanNumber?: string;
+            memberName?: string;
+            nonPerforming?: boolean;
+            outstandingPrincipal?: string;
+            ownApproval?: boolean;
+            principal?: string;
+            productCode?: string;
+            productOpenToAllMembers?: boolean;
+            staffLogin?: string;
+            submittedBy?: string;
+        };
         InsiderRequest: {
             /** @enum {string} */
             category: "DIRECTOR" | "EMPLOYEE";
@@ -6343,6 +6430,7 @@ export interface components {
             fromDate: string;
             position: string;
             reason: string;
+            staffLogin?: string;
         };
         InsiderSettingsRequest: {
             insidersMayGuarantee?: boolean;
@@ -6380,6 +6468,7 @@ export interface components {
             /** Format: date-time */
             recordedAt?: string;
             recordedBy?: string;
+            staffLogin?: string;
             status?: string;
         };
         Investments: {
@@ -6526,6 +6615,19 @@ export interface components {
             savings?: string;
             savingsMultiple?: string;
             shares?: string;
+        };
+        LoanProductAccess: {
+            /** Format: date-time */
+            changedAt?: string;
+            changedBy?: string;
+            name?: string;
+            openToAllMembers?: boolean;
+            productCode?: string;
+            reason?: string;
+        };
+        LoanProductAccessRequest: {
+            openToAllMembers: boolean;
+            reason: string;
         };
         LoanQuote: {
             annualRate?: string;
@@ -13788,6 +13890,28 @@ export interface operations {
             };
         };
     };
+    InsiderLending_report: {
+        parameters: {
+            query?: {
+                date?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsiderLendingReport"];
+                };
+            };
+        };
+    };
     DisclosureRegister_insiderSettings: {
         parameters: {
             query?: never;
@@ -13952,6 +14076,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InsiderView"];
+                };
+            };
+        };
+    };
+    InsiderLending_productAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanProductAccess"][];
+                };
+            };
+        };
+    };
+    InsiderLending_setProductAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanProductAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanProductAccess"];
                 };
             };
         };
