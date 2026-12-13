@@ -4,6 +4,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -46,7 +48,7 @@ public class AccountClosureController {
 
     public record ClosureSettingsRequest(@Size(max = 40) String payoutsPayableAccount, @Size(max = 40) String bankAccount,
                                          @DecimalMin("0") @DecimalMax("100000") @Digits(integer = 6, fraction = 2) BigDecimal fee,
-                                         @Size(max = 40) String feeIncomeAccount) { }
+                                         @Size(max = 40) String feeIncomeAccount, @Min(1) @Max(60) Integer maxPayoutDays) { }
 
     public record ClosureDecision(@NotBlank @Size(min = 3, max = 300) String reason) { }
 
@@ -120,6 +122,6 @@ public class AccountClosureController {
     @PreAuthorize("hasRole('FINANCE')")
     public ClosureSettingsView saveSettings(@Valid @RequestBody ClosureSettingsRequest r) {
         return service.saveSettings(caller.tenantId(), r.payoutsPayableAccount(), r.bankAccount(), r.fee(), r.feeIncomeAccount(),
-                caller.actor());
+                r.maxPayoutDays(), caller.actor());
     }
 }

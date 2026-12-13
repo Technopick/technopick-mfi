@@ -359,3 +359,20 @@ tests:
             exp_annotations:
               summary: "SACCO-A: 1 cash order(s) in transit longer than allowed"
               runbook: docs/operations/runbooks/monitoring.md#mficashintransitoverdue
+
+  # Closure payouts: a payout waiting past the allowed days warns after an hour (ADR-0079).
+  - interval: 1m
+    input_series:
+      - series: 'mfi_closure_payouts_overdue{job="mfi-core",instance="core-1",tenant="SACCO-A"}'
+        values: '0x10 2x80'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: MfiClosurePayoutOverdue
+        exp_alerts: []
+      - eval_time: 75m
+        alertname: MfiClosurePayoutOverdue
+        exp_alerts:
+          - exp_labels: {severity: warning, tenant: SACCO-A}
+            exp_annotations:
+              summary: "SACCO-A: 2 closure payout(s) approved and not paid within the allowed days"
+              runbook: docs/operations/runbooks/monitoring.md#mficlosurepayoutoverdue

@@ -124,6 +124,13 @@ groups:
         annotations:
           summary: "{{ $labels.tenant }}: {{ $value }} cash order(s) in transit longer than allowed"
           runbook: docs/operations/runbooks/monitoring.md#mficashintransitoverdue
+      - alert: MfiClosurePayoutOverdue
+        expr: max by (tenant) (mfi_closure_payouts_overdue) > 0
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.tenant }}: {{ $value }} closure payout(s) approved and not paid within the allowed days"
+          runbook: docs/operations/runbooks/monitoring.md#mficlosurepayoutoverdue
       - alert: MfiAuditChainBroken
         expr: max by (tenant) (mfi_audit_chain_broken) == 1
         labels: {severity: critical}

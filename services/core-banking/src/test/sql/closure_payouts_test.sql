@@ -301,4 +301,18 @@ BEGIN
     IF SQLERRM NOT LIKE 'CLOSURE_IMMUTABLE%' THEN RAISE; END IF;
   END;
 END $$;
-\echo PASS CP1 CP2 CP3 CP4 CP5 closures pay out by bank or M-Pesa through payouts payable, with a closure fee never above the payout
+-- PO1 PO2 (V72): the waiting days are 1 to 60; nothing paid or approved today is overdue
+DO $$
+BEGIN
+  PERFORM set_config('app.tenant_id', '00000000-0000-0000-0000-0000000000d4', false);
+  BEGIN
+    UPDATE savings.closure_settings SET max_payout_days = 0;
+    RAISE EXCEPTION 'TEST FAILED PO1: 0 days allowed';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  IF (SELECT max_payout_days FROM savings.closure_settings) <> 5
+     OR EXISTS (SELECT 1 FROM savings.closure_payouts_overdue(tenancy.current_tenant())) THEN
+    RAISE EXCEPTION 'TEST FAILED PO2: default days or an overdue payout';
+  END IF;
+END $$;
+\echo PASS CP1 CP2 CP3 CP4 CP5 closures pay out by bank or M-Pesa through payouts payable, with a closure fee never above the payout; PO1 PO2 waiting days and overdue payouts

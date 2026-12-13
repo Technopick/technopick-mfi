@@ -46,6 +46,8 @@ Rules: `infrastructure/monitoring/prometheus/mfi-alerts.yml` (unit-tested in CI 
 | `mfi_mpesa_statement_days_overdue` | M-Pesa statement days past the grace period with no signed-off statement (ADR-0066) |
 | `mfi_tills_over_limit`, `mfi_vaults_over_limit` | tills and branch vaults holding more cash than their limit (ADR-0054, ADR-0067) |
 | `mfi_vault_counts_overdue` | branch vaults whose confirmed count is older than the required frequency (ADR-0067) |
+| `mfi_cash_orders_in_transit_overdue` | cash orders dispatched and not received within the allowed days (ADR-0074) |
+| `mfi_closure_payouts_overdue` | M-Pesa or bank closure payouts approved and not paid within the allowed days (ADR-0079) |
 | `mfi_audit_chain_broken`, `mfi_audit_chain_links` | 1 when a tenant's audit chain does not verify; its length |
 | `mfi_ops_snapshot_last_success_seconds` | when the figures were last read (no tenant label) |
 | `mfi_backup_last_success_timestamp_seconds` | from `mfi-backup.sh` via node_exporter (label `database`) |
@@ -115,6 +117,17 @@ cash-in-transit company or bank:
   any difference needs a reason and goes to the branch's shortage or overage account (ADR-0074);
 - if it has not arrived, treat it as a possible loss: tell the branch manager and the security officer, and do not
   record a receipt until the cash is found or the loss is settled.
+
+### MfiClosurePayoutOverdue
+A member's closed account was approved for payment by M-Pesa or bank transfer, and the payment has not been recorded
+within the business days finance allows (5 by default). The member is owed this money, and it is held in the closure
+payouts payable account. The Account closures page lists the payout as overdue, with the account, amount and
+destination.
+- If it was paid, finance or operations records the M-Pesa receipt (with the B2C short code) or the bank reference.
+  This cannot be the person who asked for the closure.
+- If it was not paid, pay it from the M-Pesa portal or the bank and then record it.
+- If it cannot be paid (wrong number or account, member unreachable), tell the branch manager. The payout stays in
+  payable and is reconciled until it is paid; there is no automatic return.
 
 ### MfiAuditChainBroken
 **Critical: possible tampering.** A tenant's audit trail no longer verifies from a given link: a row

@@ -47,7 +47,8 @@ public class AccountClosureService {
 
     /** Closure settings (ADR-0075): where M-Pesa and bank payouts wait and are paid from, and the closure fee. */
     public record ClosureSettingsView(String payoutsPayableAccount, String bankAccount, String fee, String feeIncomeAccount,
-                                      String updatedBy, OffsetDateTime updatedAt, int payoutsAwaiting, String amountAwaiting) { }
+                                      String updatedBy, OffsetDateTime updatedAt, int payoutsAwaiting, String amountAwaiting,
+                                      int maxPayoutDays, int payoutsOverdue) { }
 
     public record ClosureView(UUID closureId, String accountNumber, String customerNumber, String currency, String reason,
                               Method payoutMethod, String payoutAccountNumber, String tillCode, String status, String requestedBy,
@@ -55,7 +56,8 @@ public class AccountClosureService {
                               LocalDate businessDate, String balance, String interestGross, String interestTax, String fee,
                               String payout, UUID entryId, List<String> blockers, String msisdnMasked, String bankName,
                               String bankAccount, String bankAccountName, String payoutStatus, String paidReference,
-                              String shortCode, String paidBy, LocalDate paidOn, boolean replayed) { }
+                              String shortCode, String paidBy, LocalDate paidOn, Integer daysWaiting, boolean overdue,
+                              boolean replayed) { }
 
     private record Figures(UUID accountId, String number, String customerNumber, UUID customerId, String status, String control,
                            String branch, String currency, BigDecimal balance, BigDecimal interest, BigDecimal tax, String payable,
@@ -387,20 +389,29 @@ public class AccountClosureService {
     @Transactional(readOnly = true)
     public ClosureSettingsView settings(UUID tenantId) {
         session.bind(tenantId);
-        record A(int count, BigDecimal amount) { }
+        record A(int count, BigDecimal amount, int overdue) { }
         A a = jdbc.sql("""
-                SELECT count(*), COALESCE(sum(payout), 0) FROM savings.account_closure
+                SELECT count(*), COALESCE(sum(payout), 0),
+                       (SELECT count(*) FROM savings.closure_payouts_overdue(tenancy.current_tenant()))
+                  FROM savings.account_closure
                  WHERE status = 'APPROVED' AND gl_payouts_payable IS NOT NULL AND payout > 0 AND payment_entry_id IS NULL
-                """).query((rs, i) -> new A(rs.getInt(1), rs.getBigDecimal(2))).single();
-        return jdbc.sql("SELECT gl_payouts_payable, gl_bank, fee, gl_fee_income, updated_by, updated_at FROM savings.closure_settings")
-            .query((rs, i) -> new ClosureSettingsView(rs.getString(1), rs.getString(2), plain(rs.getBigDecimal(3)), rs.getString(4),
-                    rs.getString(5), rs.getObject(6, OffsetDateTime.class), a.count(), plain(a.amount())))
-            .optional().orElse(new ClosureSettingsView(null, null, "0.00", null, null, null, a.count(), plain(a.amount())));
+                """).query((rs, i) -> new A(rs.getInt(1), rs.getBigDecimal(2), rs.getInt(3))).single();
+        return jdbc.sql("""
+                SELECT gl_payouts_payable, gl_bank, fee, gl_fee_income, updated_by, updated_at, max_payout_days FROM savings.closure_settings
+                """).query((rs, i) -> new ClosureSettingsView(rs.getString(1), rs.getString(2), plain(rs.getBigDecimal(3)), rs.getString(4),
+                    rs.getString(5), rs.getObject(6, OffsetDateTime.class), a.count(), plain(a.amount()), rs.getInt(7), a.overdue()))
+            .optional().orElse(new ClosureSettingsView(null, null, "0.00", null, null, null, a.count(), plain(a.amount()), 5, a.overdue()));
     }
 
     @Transactional
-    public ClosureSettingsView saveSettings(UUID tenantId, String payable, String bank, BigDecimal fee, String feeIncome, String actor) {
+    public ClosureSettingsView saveSettings(UUID tenantId, String payable, String bank, BigDecimal fee, String feeIncome,
+                                            Integer maxPayoutDays, String actor) {
         session.bind(tenantId);
+        int days = maxPayoutDays != null ? maxPayoutDays
+            : jdbc.sql("SELECT max_payout_days FROM savings.closure_settings").query(Integer.class).optional().orElse(5);
+        if (days < 1 || days > 60) {
+            throw new IllegalArgumentException("a closure payout may wait 1 to 60 business days");
+        }
         String p = blankToNull(payable);
         String b = blankToNull(bank);
         String fi = blankToNull(feeIncome);
@@ -422,11 +433,13 @@ public class AccountClosureService {
             throw new ConflictException("finish the closures waiting in " + current + " before changing the payouts payable account");
         }
         jdbc.sql("""
-                INSERT INTO savings.closure_settings (tenant_id, gl_payouts_payable, gl_bank, fee, gl_fee_income, updated_by)
-                VALUES (tenancy.current_tenant(), :p, :b, :f, :fi, :a)
+                INSERT INTO savings.closure_settings (tenant_id, gl_payouts_payable, gl_bank, fee, gl_fee_income, max_payout_days, updated_by)
+                VALUES (tenancy.current_tenant(), :p, :b, :f, :fi, :days, :a)
                 ON CONFLICT (tenant_id) DO UPDATE SET gl_payouts_payable = EXCLUDED.gl_payouts_payable, gl_bank = EXCLUDED.gl_bank,
-                    fee = EXCLUDED.fee, gl_fee_income = EXCLUDED.gl_fee_income, updated_by = EXCLUDED.updated_by
-                """).param("p", p).param("b", b).param("f", f).param("fi", f.signum() > 0 ? fi : null).param("a", actor).update();
+                    fee = EXCLUDED.fee, gl_fee_income = EXCLUDED.gl_fee_income, max_payout_days = EXCLUDED.max_payout_days,
+                    updated_by = EXCLUDED.updated_by
+                """).param("p", p).param("b", b).param("f", f).param("fi", f.signum() > 0 ? fi : null).param("days", days)
+            .param("a", actor).update();
         return settings(tenantId);
     }
 
@@ -551,7 +564,10 @@ public class AccountClosureService {
                        c.bank_name, c.bank_account, c.bank_account_name,
                        CASE WHEN c.status <> 'APPROVED' OR c.gl_payouts_payable IS NULL OR c.payout = 0 THEN NULL
                             WHEN c.payment_entry_id IS NULL THEN 'AWAITING_PAYMENT' ELSE 'PAID' END,
-                       c.paid_reference, c.short_code, c.paid_by, c.paid_on, c.fee_set
+                       c.paid_reference, c.short_code, c.paid_by, c.paid_on, c.fee_set,
+                       CASE WHEN c.status = 'APPROVED' AND c.gl_payouts_payable IS NOT NULL AND c.payout > 0 AND c.payment_entry_id IS NULL
+                            THEN (SELECT current_date_ FROM tenancy.business_date) - c.business_date END,
+                       EXISTS (SELECT 1 FROM savings.closure_payouts_overdue(c.tenant_id) o WHERE o.closure_id = c.closure_id)
                   FROM savings.account_closure c
                   JOIN savings.deposit_account a ON a.tenant_id = c.tenant_id AND a.account_id = c.account_id
                   LEFT JOIN savings.deposit_account p ON p.tenant_id = c.tenant_id AND p.account_id = c.payout_account_id
@@ -565,7 +581,8 @@ public class AccountClosureService {
                     rs.getObject(15, LocalDate.class), plainOrNull(rs.getBigDecimal(16)), plainOrNull(rs.getBigDecimal(17)),
                     plainOrNull(rs.getBigDecimal(18)), plainOrNull(rs.getBigDecimal(19)), plainOrNull(rs.getBigDecimal(20)),
                     rs.getObject(21, UUID.class), List.of(), rs.getString(22), rs.getString(23), rs.getString(24), rs.getString(25),
-                    rs.getString(26), rs.getString(27), rs.getString(28), rs.getString(29), rs.getObject(30, LocalDate.class), replayed))
+                    rs.getString(26), rs.getString(27), rs.getString(28), rs.getString(29), rs.getObject(30, LocalDate.class),
+                    rs.getObject(32, Integer.class), rs.getBoolean(33), replayed))
             .optional().orElseThrow(() -> new NotFoundException("account closure not found"));
         if (!"REQUESTED".equals(v.status())) {
             return v;
@@ -577,7 +594,7 @@ public class AccountClosureService {
         return new ClosureView(v.closureId(), v.accountNumber(), v.customerNumber(), v.currency(), v.reason(), v.payoutMethod(),
                 v.payoutAccountNumber(), v.tillCode(), v.status(), v.requestedBy(), v.requestedAt(), null, null, null, null,
                 plain(f.balance()), plain(f.interest()), plain(f.tax()), plain(f.fee(feeSet)), plain(f.payout(feeSet)), null, blockers(f),
-                v.msisdnMasked(), v.bankName(), v.bankAccount(), v.bankAccountName(), null, null, null, null, null, replayed);
+                v.msisdnMasked(), v.bankName(), v.bankAccount(), v.bankAccountName(), null, null, null, null, null, null, false, replayed);
     }
 
     private Settings currentSettings() {

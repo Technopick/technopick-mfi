@@ -238,6 +238,25 @@ class ClosurePayoutIntegrationTest {
         mvc.perform(get(S + "/closure-settings").with(OPS)).andExpect(status().isOk())
             .andExpect(jsonPath("$.payoutsAwaiting").value(2)).andExpect(jsonPath("$.amountAwaiting").value("34700.00"));
 
+        // Payouts waiting longer than allowed (1 business day here, ADR-0079) are overdue and counted for monitoring.
+        mvc.perform(put(S + "/closure-settings").with(FIN).contentType(MediaType.APPLICATION_JSON)
+                .content(settings.formatted(",\"feeIncomeAccount\":\"4700-CLOSURE-FEES-TEST\",\"maxPayoutDays\":61")))
+            .andExpect(status().isBadRequest());
+        mvc.perform(put(S + "/closure-settings").with(FIN).contentType(MediaType.APPLICATION_JSON)
+                .content(settings.formatted(",\"feeIncomeAccount\":\"4700-CLOSURE-FEES-TEST\",\"maxPayoutDays\":1")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.maxPayoutDays").value(1)).andExpect(jsonPath("$.payoutsOverdue").value(0));
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post("/api/v1/end-of-day/run").with(OPS)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reconciliationDifferences").value(0));
+        }
+        mvc.perform(get(S + "/closure-settings").with(FIN)).andExpect(status().isOk()).andExpect(jsonPath("$.payoutsOverdue").value(2));
+        mvc.perform(get(S + "/account-closures?awaitingPayment=true").with(FIN)).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].overdue").value(true)).andExpect(jsonPath("$[0].daysWaiting").value(2));
+        assertEquals(0, new BigDecimal("2").compareTo(owner().queryForObject("""
+                SELECT h.value FROM ops.health_snapshot() h JOIN tenancy.tenant t ON t.code = h.tenant_code
+                 WHERE t.tenant_id = ?::uuid AND h.metric = 'closure_payouts_overdue'
+                """, BigDecimal.class, T)));
+
         // Recording the payments: finance or operations only; the M-Pesa receipt format; once each; never for nothing.
         String bankId = JsonPath.read(bank, "$.closureId");
         send(TELLER, "/account-closures/" + bankId + "/payment", "{\"reference\":\"FT26001\"}", 403);
@@ -260,6 +279,7 @@ class ClosurePayoutIntegrationTest {
         assertEquals(0, new BigDecimal("19850").compareTo(gl("1021-BANK-NBO01-TEST")));
         mvc.perform(get(S + "/account-closures?awaitingPayment=true").with(FIN)).andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(S + "/closure-settings").with(FIN)).andExpect(jsonPath("$.payoutsOverdue").value(0));
         mvc.perform(post("/api/v1/end-of-day/run").with(OPS)).andExpect(status().isOk())
             .andExpect(jsonPath("$.reconciliationDifferences").value(0));
     }
