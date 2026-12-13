@@ -32,7 +32,7 @@ public class DisclosureRegisterService {
     public record InsiderView(UUID insiderId, String customerNumber, String memberName, InsiderCategory category, String position,
                               String reason, LocalDate fromDate, String status, String recordedBy, OffsetDateTime recordedAt,
                               String decidedBy, String decisionReason, String endedBy, LocalDate lastDay, String endReason,
-                              int loans, String outstandingPrincipal, LocalDate loansAsOf, int guaranteesPledged) { }
+                              int loans, String outstandingPrincipal, LocalDate loansAsOf, int guaranteesPledged, String staffLogin) { }
 
     public record OffBalanceItemView(UUID itemId, OffBalanceCategory category, String description, String counterparty,
                                      String reference, String amount, String currency, LocalDate fromDate, String status,
@@ -63,7 +63,7 @@ public class DisclosureRegisterService {
 
     @Transactional
     public InsiderView recordInsider(UUID tenantId, String customerNumber, InsiderCategory category, String position, String reason,
-                                     LocalDate fromDate, String actor) {
+                                     LocalDate fromDate, String staffLogin, String actor) {
         session.bind(tenantId);
         LocalDate today = businessDates.current();
         if (category == null) {
@@ -82,15 +82,33 @@ public class DisclosureRegisterService {
                 """).param("c", customerId).param("k", category.name()).query(Integer.class).single() > 0) {
             throw new ConflictException("member " + number + " is already registered as " + category.name().toLowerCase(Locale.ROOT));
         }
+        String login = staffLogin(staffLogin);
         UUID id = UUID.randomUUID();
         jdbc.sql("""
-                INSERT INTO membership.insider (tenant_id, insider_id, customer_id, category, position, reason, from_date, recorded_by)
-                VALUES (tenancy.current_tenant(), :id, :c, :k, :p, :r, :f, :a)
+                INSERT INTO membership.insider (tenant_id, insider_id, customer_id, category, position, reason, from_date, recorded_by,
+                    staff_login)
+                VALUES (tenancy.current_tenant(), :id, :c, :k, :p, :r, :f, :a, :login)
                 """).param("id", id).param("c", customerId).param("k", category.name()).param("p", pos).param("r", why)
-            .param("f", fromDate).param("a", actor).update();
+            .param("f", fromDate).param("a", actor).param("login", login).update();
         outbox.record(tenantId, "InsiderRecorded", "insider", id.toString(),
                 "{\"insiderId\":\"%s\",\"customerNumber\":\"%s\",\"category\":\"%s\"}".formatted(id, number, category), "insider:" + id);
         return insider(id);
+    }
+
+    /**
+     * The insider's own sign-in to this system, as staff actions record it (user:&lt;login&gt;), or null when they do not
+     * sign in. With it, the database stops them submitting or approving their own loan application (ADR-0081).
+     */
+    static String staffLogin(String login) {
+        if (login == null || login.isBlank()) {
+            return null;
+        }
+        String v = login.strip();
+        v = v.startsWith("user:") ? v : "user:" + v;
+        if (v.length() > 100 || v.chars().anyMatch(Character::isWhitespace) || v.length() == "user:".length()) {
+            throw new IllegalArgumentException("the sign-in name has no spaces and is at most 95 characters");
+        }
+        return v;
     }
 
     @Transactional
@@ -292,7 +310,8 @@ public class DisclosureRegisterService {
                        (SELECT COALESCE(sum(s.outstanding_principal), 0) FROM lending.loan l JOIN lending.arrears_snapshot s
                                ON s.tenant_id = l.tenant_id AND s.loan_id = l.loan_id AND s.as_of = CAST(:asOf AS date)
                          WHERE l.customer_id = i.customer_id),
-                       (SELECT count(*) FROM lending.loan_guarantee g WHERE g.guarantor_customer_id = i.customer_id AND g.status = 'PLEDGED')
+                       (SELECT count(*) FROM lending.loan_guarantee g WHERE g.guarantor_customer_id = i.customer_id AND g.status = 'PLEDGED'),
+                       i.staff_login
                   FROM membership.insider i JOIN customer.customer c ON c.tenant_id = i.tenant_id AND c.customer_id = i.customer_id
                  WHERE %s
                  ORDER BY CASE i.status WHEN 'PENDING' THEN 0 WHEN 'ACTIVE' THEN 1 ELSE 2 END, i.category, c.customer_number
@@ -302,7 +321,7 @@ public class DisclosureRegisterService {
                     InsiderCategory.valueOf(rs.getString(4)), rs.getString(5), rs.getString(6), rs.getObject(7, LocalDate.class),
                     rs.getString(8), rs.getString(9), rs.getObject(10, OffsetDateTime.class), rs.getString(11), rs.getString(12),
                     rs.getString(13), rs.getObject(14, LocalDate.class), rs.getString(15), rs.getInt(16),
-                    rs.getBigDecimal(17).setScale(2, RoundingMode.HALF_UP).toPlainString(), asOf, rs.getInt(18)))
+                    rs.getBigDecimal(17).setScale(2, RoundingMode.HALF_UP).toPlainString(), asOf, rs.getInt(18), rs.getString(19)))
             .list();
     }
 

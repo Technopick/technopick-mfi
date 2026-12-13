@@ -145,6 +145,13 @@ groups:
         annotations:
           summary: "{{ $labels.tenant }}: {{ $value }} payout(s) or PIN setup(s) held after a SIM-swap check"
           runbook: docs/operations/runbooks/monitoring.md#mfisimswaphold
+      - alert: MfiInsiderNonPerformingLoan
+        expr: max by (tenant) (mfi_insiders_with_npl) > 0
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.tenant }}: {{ $value }} insider(s) with a non-performing loan"
+          runbook: docs/operations/runbooks/monitoring.md#mfiinsidernonperformingloan
       - alert: MfiAuditChainBroken
         expr: max by (tenant) (mfi_audit_chain_broken) == 1
         labels: {severity: critical}

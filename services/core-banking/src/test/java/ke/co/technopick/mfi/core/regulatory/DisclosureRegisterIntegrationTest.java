@@ -222,12 +222,55 @@ class DisclosureRegisterIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.insidersMayGuarantee").value(true));
         pledge(application, "ins-g2", m1, 200);
 
+        // Insider lending (ADR-0081): the report on the closed day lists both confirmed insiders' loans.
+        mvc.perform(get(R + "/insider-lending").with(OFFICER)).andExpect(status().isForbidden());
+        mvc.perform(get(R + "/insider-lending?date=2099-01-01").with(FIN)).andExpect(status().isBadRequest());
+        mvc.perform(get(R + "/insider-lending").with(SUP)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.asOf").value(today)).andExpect(jsonPath("$.insiders").value(2))
+            .andExpect(jsonPath("$.insidersWithLoans").value(2))
+            .andExpect(jsonPath("$.outstandingPrincipal").value(p1.add(p2).setScale(2).toPlainString()))
+            .andExpect(jsonPath("$.nonPerformingLoans").value(0)).andExpect(jsonPath("$.restrictedProductLoans").value(0))
+            .andExpect(jsonPath("$.lines[?(@.customerNumber == '" + c1 + "')].category").value("DIRECTOR"))
+            .andExpect(jsonPath("$.lines[?(@.customerNumber == '" + c1 + "')].productOpenToAllMembers").value(true));
+
+        // An insider's sign-in is recorded with them; they cannot submit their own application.
+        Map<String, Object> m4 = member("Load4");
+        String c4 = (String) m4.get("customer_number");
+        send(FIN, "/insiders", insider(c4, "EMPLOYEE", today).replace("}", ",\"staffLogin\":\"lo 2\"}"), 400);
+        String staff = send(FIN, "/insiders", insider(c4, "EMPLOYEE", today).replace("}", ",\"staffLogin\":\"lo-2\"}"), 200);
+        assertEquals("user:lo-2", JsonPath.read(staff, "$.staffLogin"));
+        String loanApp = """
+                {"idempotencyKey":"%s","customerRef":"%s","productCode":"BIASHARA","branchCode":"NBO01",
+                 "principal":"5000","termMonths":12,"purpose":"School fees"}
+                """;
+        mvc.perform(post("/api/v1/lending/applications").with(as("lo-2", "LOAN_OFFICER")).contentType(MediaType.APPLICATION_JSON)
+                .content(loanApp.formatted("ins-own", c4)))
+            .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("INSIDER_OWN_LOAN"));
+
+        // Insiders borrow only on products open to all members; finance changes that, with a reason.
+        mvc.perform(get(R + "/loan-product-access").with(SUP)).andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.productCode == 'BIASHARA')].openToAllMembers").value(true));
+        mvc.perform(put(R + "/loan-product-access/BIASHARA").with(SUP).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"openToAllMembers\":false,\"reason\":\"Staff product only\"}")).andExpect(status().isForbidden());
+        mvc.perform(put(R + "/loan-product-access/BIASHARA").with(FIN).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"openToAllMembers\":false,\"reason\":\"Staff product only\"}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.openToAllMembers").value(false)).andExpect(jsonPath("$.changedBy").value("user:fin-1"));
+        mvc.perform(post("/api/v1/lending/applications").with(OFFICER).contentType(MediaType.APPLICATION_JSON)
+                .content(loanApp.formatted("ins-terms", c4)))
+            .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("INSIDER_TERMS"));
+        mvc.perform(put(R + "/loan-product-access/BIASHARA").with(FIN).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"openToAllMembers\":true,\"reason\":\"Open to every member again\"}")).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/lending/applications").with(OFFICER).contentType(MediaType.APPLICATION_JSON)
+                .content(loanApp.formatted("ins-ok", c4))).andExpect(status().isOk());
+        assertEquals(2, owner().queryForObject("SELECT count(*) FROM lending.loan_product_access_change WHERE tenant_id = ?::uuid",
+                Integer.class, T));
+
         // Ending: no later than the business date, with a reason; the pending entry can still be rejected.
         send(FIN2, "/insiders/" + directorId + "/end", "{\"lastDay\":\"2099-01-01\",\"reason\":\"Term ended\"}", 400);
         String ended = send(FIN2, "/insiders/" + directorId + "/end", "{\"lastDay\":\"" + today + "\",\"reason\":\"Term ended\"}", 200);
         assertEquals("ENDED", JsonPath.read(ended, "$.status"));
         send(SUP, "/insiders/" + JsonPath.read(pending, "$.insiderId") + "/reject", "{\"reason\":\"Not on the payroll\"}", 200);
-        mvc.perform(get(R + "/insiders").with(SUP)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
-        mvc.perform(get(R + "/insiders?all=true").with(SUP)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3));
+        mvc.perform(get(R + "/insiders").with(SUP)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get(R + "/insiders?all=true").with(SUP)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(4));
     }
 }

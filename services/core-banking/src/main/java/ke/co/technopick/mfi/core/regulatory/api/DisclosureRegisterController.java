@@ -37,7 +37,7 @@ public class DisclosureRegisterController {
 
     public record InsiderRequest(@NotBlank @Size(max = 12) String customerNumber, @NotNull InsiderCategory category,
                                  @NotBlank @Size(min = 2, max = 80) String position, @NotBlank @Size(min = 5, max = 300) String reason,
-                                 @NotNull LocalDate fromDate) { }
+                                 @NotNull LocalDate fromDate, @Size(max = 100) String staffLogin) { }
 
     public record OffBalanceItemRequest(@NotNull OffBalanceCategory category, @NotBlank @Size(min = 5, max = 200) String description,
                                         @NotBlank @Size(min = 2, max = 120) String counterparty,
@@ -71,7 +71,7 @@ public class DisclosureRegisterController {
     @PreAuthorize("hasAnyRole('FINANCE', 'SUPERVISOR')")
     public InsiderView recordInsider(@Valid @RequestBody InsiderRequest r) {
         return service.recordInsider(caller.tenantId(), r.customerNumber(), r.category(), r.position(), r.reason(), r.fromDate(),
-                caller.actor());
+                r.staffLogin(), caller.actor());
     }
 
     @PostMapping("/insiders/{insiderId}/confirm")

@@ -50,6 +50,7 @@ Rules: `infrastructure/monitoring/prometheus/mfi-alerts.yml` (unit-tested in CI 
 | `mfi_closure_payouts_overdue` | M-Pesa or bank closure payouts approved and not paid within the allowed days (ADR-0079) |
 | `mfi_sim_swap_checks_waiting` | SIM-swap checks with no answer from the provider after 15 minutes (ADR-0080) |
 | `mfi_sim_swap_holds` | M-Pesa loan payouts and PIN setups held after a SIM-swap check, waiting for a person (ADR-0080) |
+| `mfi_insiders_with_npl` | current insiders (directors and employees in the register) with a non-performing loan at the last closed day (ADR-0081) |
 | `mfi_audit_chain_broken`, `mfi_audit_chain_links` | 1 when a tenant's audit chain does not verify; its length |
 | `mfi_ops_snapshot_last_success_seconds` | when the figures were last read (no tenant label) |
 | `mfi_backup_last_success_timestamp_seconds` | from `mfi-backup.sh` via node_exporter (label `database`) |
@@ -150,6 +151,15 @@ or PIN setup it guards has waited for a person for 30 minutes. The SIM-swap chec
 - If the member did not change their SIM, block it. A payout fails with result code SIM_SWAP and no money is sent; the
   loan stays approved for payment another way. A PIN setup is locked. Report the suspected fraud to Safaricom and to
   your security officer.
+
+### MfiInsiderNonPerformingLoan
+A director or employee in the insider register has a loan classified substandard, doubtful or loss at the last closed
+day. SASRA's circular of 24 November 2026 says a Sacco must not keep an insider with a non-performing loan owed to any
+Sacco. The insider lending report on the Insiders and contingencies page lists the loan, its arrears and who approved it.
+- Finance tells the CEO and the board chair the same day; recovery follows the normal collections process.
+- The board decides on the insider's position. If they leave, finance or a supervisor ends the register entry with their
+  last day, and the figure clears at the next close.
+- This is not a system fault: nothing in the platform is blocked.
 
 ### MfiAuditChainBroken
 **Critical: possible tampering.** A tenant's audit trail no longer verifies from a given link: a row

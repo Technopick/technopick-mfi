@@ -15,7 +15,7 @@ DECLARE
   v numeric;
 BEGIN
   SELECT count(*) INTO n FROM ops.health_snapshot();
-  IF n <> 2 * 17 THEN RAISE EXCEPTION 'TEST FAILED OH1 rows %', n; END IF;
+  IF n <> 2 * 18 THEN RAISE EXCEPTION 'TEST FAILED OH1 rows %', n; END IF;
   IF (SELECT count(DISTINCT tenant_code) FROM ops.health_snapshot()) <> 2 THEN RAISE EXCEPTION 'TEST FAILED OH1 tenants'; END IF;
   -- tenant A's figures are read although the caller is bound to tenant B
   SELECT value INTO v FROM ops.health_snapshot() WHERE tenant_code = 'TEST-MFB-A' AND metric = 'eod_days_behind';

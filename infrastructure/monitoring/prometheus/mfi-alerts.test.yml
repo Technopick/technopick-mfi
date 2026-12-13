@@ -405,3 +405,20 @@ tests:
             exp_annotations:
               summary: "SACCO-A: 2 payout(s) or PIN setup(s) held after a SIM-swap check"
               runbook: docs/operations/runbooks/monitoring.md#mfisimswaphold
+
+  # Insiders with a non-performing loan: a warning after an hour (ADR-0081).
+  - interval: 1m
+    input_series:
+      - series: 'mfi_insiders_with_npl{job="mfi-core",instance="core-1",tenant="SACCO-A"}'
+        values: '0x10 1x80'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: MfiInsiderNonPerformingLoan
+        exp_alerts: []
+      - eval_time: 75m
+        alertname: MfiInsiderNonPerformingLoan
+        exp_alerts:
+          - exp_labels: {severity: warning, tenant: SACCO-A}
+            exp_annotations:
+              summary: "SACCO-A: 1 insider(s) with a non-performing loan"
+              runbook: docs/operations/runbooks/monitoring.md#mfiinsidernonperformingloan
