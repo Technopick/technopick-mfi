@@ -67,6 +67,60 @@ export function ManualJournalsPage() {
     }
   }
 
+  const [cancelReasons, setCancelReasons] = useState<Record<string, string>>({});
+  const cancelReason = (id: string | undefined) => (cancelReasons[id ?? ""] ?? "").trim();
+
+  async function cancellation(j: Journal, what: "ask" | "approve" | "reject") {
+    const id = j.journalId ?? "";
+    const path = `${BASE}/manual-journals/${id}/reversal-cancellation${what === "ask" ? "" : `/${what}`}`;
+    const body = what === "approve" ? {} : { reason: cancelReason(id) };
+    const r = await action.run(() => api.post<Journal>(path, body));
+    if (r) {
+      setNotice(what === "ask" ? `Cancelling the reversal due ${j.reverseOn} was asked for; another person must approve it.`
+        : what === "approve" ? `The reversal due ${j.reverseOn} is cancelled: the journal stays.`
+          : `The request to cancel the reversal due ${j.reverseOn} was rejected.`);
+      setCancelReasons({ ...cancelReasons, [id]: "" });
+      recent.reload();
+    }
+  }
+
+  /** A posted journal's scheduled reversal: due, cancellation waiting, or cancelled (ADR-0082). */
+  function reversal(j: Journal) {
+    const c = j.reversalCancellation;
+    const id = j.journalId ?? "";
+    if (c?.status === "APPROVED") {
+      return <>cancelled<div className="small muted">{c.reason} ({c.requestedBy}; approved by {c.decidedBy})</div></>;
+    }
+    const field = (label: string, placeholder: string) => (
+      <input aria-label={label} placeholder={placeholder} maxLength={300} value={cancelReasons[id] ?? ""}
+        onChange={(e) => setCancelReasons({ ...cancelReasons, [id]: e.target.value })} />
+    );
+    if (c?.status === "REQUESTED") {
+      return (
+        <>due {j.reverseOn}<div className="small">cancellation asked by {c.requestedBy}: {c.reason}</div>
+          {canDecide && (c.requestedBy === me ? <OwnItemNote /> : (
+            <span className="row-actions">
+              {field(`Note on cancelling the reversal of ${id}`, "note (needed to reject)")}
+              <button type="button" disabled={action.busy} onClick={() => void cancellation(j, "approve")}>Approve cancellation</button>
+              <button type="button" className="secondary" disabled={action.busy || cancelReason(id).length < 3}
+                onClick={() => void cancellation(j, "reject")}>Reject</button>
+            </span>
+          ))}</>
+      );
+    }
+    return (
+      <>due {j.reverseOn}
+        {c?.status === "REJECTED" && <div className="small muted">cancellation rejected: {c.decisionReason}</div>}
+        {canPropose && (
+          <span className="row-actions">
+            {field(`Why keep journal ${id} unreversed`, "why keep the journal (10+ characters)")}
+            <button type="button" className="secondary" disabled={action.busy || cancelReason(id).length < 10}
+              onClick={() => void cancellation(j, "ask")}>Cancel reversal</button>
+          </span>
+        )}</>
+    );
+  }
+
   return (
     <>
       <p><Link to="/ledger">Trial balance</Link> · <Link to="/ledger/periods">Accounting periods</Link>
@@ -124,7 +178,7 @@ export function ManualJournalsPage() {
                 <td className="num">{j.totalDebit}</td>
                 <td>{j.requestedBy}</td><td>{j.decidedBy}</td>
                 <td>{j.reversedOn ? <>reversed {j.reversedOn}{j.reversalEntryId && <> <Link to={`/ledger/entries/${j.reversalEntryId}`}>Entry</Link></>}</>
-                  : j.reverseOn ? `due ${j.reverseOn}` : ""}</td>
+                  : j.reverseOn ? reversal(j) : ""}</td>
                 <td>{j.entryId && <Link to={`/ledger/entries/${j.entryId}`}>Entry</Link>}</td></tr>
             ))}</tbody>
           </table>

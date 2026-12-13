@@ -2675,4 +2675,42 @@ describe("screens", () => {
     expect(fake.calls.find((c) => c.method === "PUT")?.body).toEqual({ openToAllMembers: false, reason: "Only staff may take it" });
     expect(await screen.findByText("no - insiders cannot borrow on it")).toBeTruthy();
   });
+
+  it("lets finance ask to cancel a scheduled reversal and another person approve it", async () => {
+    let cancellation: object | undefined;
+    const journal = () => ({ journalId: "mj-9", businessDate: "2026-11-28", narrative: "Accrue water bill", status: "POSTED",
+      requestedBy: "user:fin-1", decidedBy: "user:fin-2", totalDebit: "800.00", lines: [], replayed: false, entryId: "e-9",
+      reverseOn: "2026-12-01", reversalCancellation: cancellation });
+    const fin1 = fakeApi({
+      "GET /api/v1/accounting/manual-journals?status=PENDING": () => [],
+      "GET /api/v1/accounting/manual-journals?status=POSTED": () => [journal()],
+      "POST /api/v1/accounting/manual-journals/mj-9/reversal-cancellation": (body) => {
+        cancellation = { cancellationId: "rc-1", status: "REQUESTED", reason: (body as { reason: string }).reason, requestedBy: "user:fin-1" };
+        return journal();
+      },
+    });
+    renderAt("/ledger/journals", session("fin-1", "FINANCE"), fin1.api);
+    const ask = await screen.findByRole("button", { name: "Cancel reversal" }) as HTMLButtonElement;
+    expect(ask.disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText("Why keep journal mj-9 unreversed"), "Supplier invoice received");
+    await userEvent.click(ask);
+    expect((await screen.findByRole("status")).textContent).toContain("another person must approve it");
+    expect(fin1.calls.find((c) => c.method === "POST")?.body).toEqual({ reason: "Supplier invoice received" });
+    expect(await screen.findByText("Your own request - a colleague must decide.")).toBeTruthy();
+    cleanup();
+
+    const sup = fakeApi({
+      "GET /api/v1/accounting/manual-journals?status=PENDING": () => [],
+      "GET /api/v1/accounting/manual-journals?status=POSTED": () => [journal()],
+      "POST /api/v1/accounting/manual-journals/mj-9/reversal-cancellation/approve": () => {
+        cancellation = { ...cancellation, status: "APPROVED", decidedBy: "user:sup-1" };
+        return journal();
+      },
+    });
+    renderAt("/ledger/journals", session("sup-1", "SUPERVISOR"), sup.api);
+    expect(await screen.findByText(/cancellation asked by user:fin-1: Supplier invoice received/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Approve cancellation" }));
+    expect((await screen.findByRole("status")).textContent).toContain("The reversal due 2026-12-01 is cancelled");
+    expect(await screen.findByText(/approved by user:sup-1/)).toBeTruthy();
+  });
 });

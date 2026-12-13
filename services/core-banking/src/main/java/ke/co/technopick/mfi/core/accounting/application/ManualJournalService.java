@@ -301,7 +301,7 @@ public class ManualJournalService {
                 INSERT INTO ledger.reversal_cancellation (tenant_id, cancellation_id, journal_id, reason, requested_by)
                 VALUES (tenancy.current_tenant(), :c, :j, :r, :a)
                 """).param("c", id).param("j", journalId).param("r", why).param("a", actor).update();
-        outbox.record(tenantId, "ReversalCancellationRequested", "manual_journal", journalId.toString(),
+        outbox.record(tenantId, "ReversalCancellationRequested", "reversal_cancellation", id.toString(),
                 "{\"journalId\":\"%s\",\"cancellationId\":\"%s\"}".formatted(journalId, id), "reversal-cancel:" + id);
         return view(journalId, false);
     }
@@ -335,7 +335,7 @@ public class ManualJournalService {
                 UPDATE ledger.reversal_cancellation SET status = :s, decided_by = :a, decided_at = clock_timestamp(), decision_reason = :r
                  WHERE cancellation_id = :c
                 """).param("s", approve ? "APPROVED" : "REJECTED").param("a", actor).param("r", why).param("c", c.id()).update();
-        outbox.record(tenantId, approve ? "ReversalCancelled" : "ReversalCancellationRejected", "manual_journal", journalId.toString(),
+        outbox.record(tenantId, approve ? "ReversalCancelled" : "ReversalCancellationRejected", "reversal_cancellation", c.id().toString(),
                 "{\"journalId\":\"%s\",\"cancellationId\":\"%s\"}".formatted(journalId, c.id()), "reversal-cancel-decision:" + c.id());
         return view(journalId, false);
     }

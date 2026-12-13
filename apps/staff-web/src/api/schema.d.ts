@@ -228,6 +228,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounting/manual-journals/{journalId}/reversal-cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Finance_requestReversalCancellation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/manual-journals/{journalId}/reversal-cancellation/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Finance_approveReversalCancellation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/manual-journals/{journalId}/reversal-cancellation/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Finance_rejectReversalCancellation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounting/periods": {
         parameters: {
             query?: never;
@@ -6694,6 +6742,7 @@ export interface components {
             /** Format: date-time */
             requestedAt?: string;
             requestedBy?: string;
+            reversalCancellation?: components["schemas"]["ReversalCancellationView"];
             /** Format: uuid */
             reversalEntryId?: string;
             /** Format: date */
@@ -7398,6 +7447,22 @@ export interface components {
         };
         ReturnWithdrawRequest: {
             reason: string;
+        };
+        ReversalCancellationRequest: {
+            reason: string;
+        };
+        ReversalCancellationView: {
+            /** Format: uuid */
+            cancellationId?: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            decidedBy?: string;
+            decisionReason?: string;
+            reason?: string;
+            /** Format: date-time */
+            requestedAt?: string;
+            requestedBy?: string;
+            status?: string;
         };
         ReverseRequest: {
             correlationId?: string;
@@ -8948,6 +9013,84 @@ export interface operations {
         };
     };
     Finance_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                journalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualJournalDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualJournalView"];
+                };
+            };
+        };
+    };
+    Finance_requestReversalCancellation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                journalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReversalCancellationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualJournalView"];
+                };
+            };
+        };
+    };
+    Finance_approveReversalCancellation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                journalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ManualJournalDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualJournalView"];
+                };
+            };
+        };
+    };
+    Finance_rejectReversalCancellation: {
         parameters: {
             query?: never;
             header?: never;

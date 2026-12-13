@@ -5695,6 +5695,9 @@
           "requestedBy": {
             "type": "string"
           },
+          "reversalCancellation": {
+            "$ref": "#/components/schemas/ReversalCancellationView"
+          },
           "reversalEntryId": {
             "format": "uuid",
             "type": "string"
@@ -7757,6 +7760,51 @@
         "required": [
           "reason"
         ],
+        "type": "object"
+      },
+      "ReversalCancellationRequest": {
+        "properties": {
+          "reason": {
+            "maxLength": 300,
+            "minLength": 10,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ReversalCancellationView": {
+        "properties": {
+          "cancellationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "decidedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "decisionReason": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ReverseRequest": {
@@ -11810,6 +11858,128 @@
     "/api/v1/accounting/manual-journals/{journalId}/reject": {
       "post": {
         "operationId": "Finance_reject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journalId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualJournalDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualJournalView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "finance-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/manual-journals/{journalId}/reversal-cancellation": {
+      "post": {
+        "operationId": "Finance_requestReversalCancellation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journalId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReversalCancellationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualJournalView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "finance-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/manual-journals/{journalId}/reversal-cancellation/approve": {
+      "post": {
+        "operationId": "Finance_approveReversalCancellation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journalId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualJournalDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualJournalView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "finance-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/manual-journals/{journalId}/reversal-cancellation/reject": {
+      "post": {
+        "operationId": "Finance_rejectReversalCancellation",
         "parameters": [
           {
             "in": "path",
