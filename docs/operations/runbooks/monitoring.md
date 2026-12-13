@@ -48,6 +48,8 @@ Rules: `infrastructure/monitoring/prometheus/mfi-alerts.yml` (unit-tested in CI 
 | `mfi_vault_counts_overdue` | branch vaults whose confirmed count is older than the required frequency (ADR-0067) |
 | `mfi_cash_orders_in_transit_overdue` | cash orders dispatched and not received within the allowed days (ADR-0074) |
 | `mfi_closure_payouts_overdue` | M-Pesa or bank closure payouts approved and not paid within the allowed days (ADR-0079) |
+| `mfi_sim_swap_checks_waiting` | SIM-swap checks with no answer from the provider after 15 minutes (ADR-0080) |
+| `mfi_sim_swap_holds` | M-Pesa loan payouts and PIN setups held after a SIM-swap check, waiting for a person (ADR-0080) |
 | `mfi_audit_chain_broken`, `mfi_audit_chain_links` | 1 when a tenant's audit chain does not verify; its length |
 | `mfi_ops_snapshot_last_success_seconds` | when the figures were last read (no tenant label) |
 | `mfi_backup_last_success_timestamp_seconds` | from `mfi-backup.sh` via node_exporter (label `database`) |
@@ -128,6 +130,26 @@ destination.
 - If it was not paid, pay it from the M-Pesa portal or the bank and then record it.
 - If it cannot be paid (wrong number or account, member unreachable), tell the branch manager. The payout stays in
   payable and is reconciled until it is paid; there is no automatic return.
+
+### MfiSimSwapCheckWaiting
+SIM-swap checks are on, and at least one check has had no answer from the provider for 30 minutes. The loan payout or
+PIN setup it guards waits; nothing is sent and no PIN can be chosen.
+- Check that the integration runtime is running and that `sim-swap-checker` appears in its log. With
+  `MFI_SIM_SWAP_ENABLED=false` nothing is answered: either switch it on (with a provider) or have a supervisor switch
+  checks off on the SIM-swap checks page.
+- Look for `SIM-swap check ... not answered` lines. After three failures core holds the action for a person, which
+  raises MfiSimSwapHold.
+
+### MfiSimSwapHold
+A SIM-swap check found a SIM card changed within the hold period, or the provider failed three times, and the payout
+or PIN setup it guards has waited for a person for 30 minutes. The SIM-swap checks page lists it.
+- Call the member on a number from their file (not the one just changed) or ask them to come in with their ID.
+- If the change was theirs (lost or new phone), a branch manager, supervisor or operations person who neither asked
+  for nor approved the action releases it, saying how this was verified. The payout is sent, or the member can
+  choose a PIN.
+- If the member did not change their SIM, block it. A payout fails with result code SIM_SWAP and no money is sent; the
+  loan stays approved for payment another way. A PIN setup is locked. Report the suspected fraud to Safaricom and to
+  your security officer.
 
 ### MfiAuditChainBroken
 **Critical: possible tampering.** A tenant's audit trail no longer verifies from a given link: a row

@@ -376,3 +376,32 @@ tests:
             exp_annotations:
               summary: "SACCO-A: 2 closure payout(s) approved and not paid within the allowed days"
               runbook: docs/operations/runbooks/monitoring.md#mficlosurepayoutoverdue
+
+  # SIM-swap checks: no answer warns after 15 minutes more; a hold waiting for a person after 30 (ADR-0080).
+  - interval: 1m
+    input_series:
+      - series: 'mfi_sim_swap_checks_waiting{job="mfi-core",instance="core-1",tenant="SACCO-A"}'
+        values: '0x10 1x40'
+      - series: 'mfi_sim_swap_holds{job="mfi-core",instance="core-1",tenant="SACCO-A"}'
+        values: '0x10 2x60'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MfiSimSwapCheckWaiting
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: MfiSimSwapCheckWaiting
+        exp_alerts:
+          - exp_labels: {severity: warning, tenant: SACCO-A}
+            exp_annotations:
+              summary: "SACCO-A: 1 SIM-swap check(s) with no answer from the provider"
+              runbook: docs/operations/runbooks/monitoring.md#mfisimswapcheckwaiting
+      - eval_time: 35m
+        alertname: MfiSimSwapHold
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: MfiSimSwapHold
+        exp_alerts:
+          - exp_labels: {severity: warning, tenant: SACCO-A}
+            exp_annotations:
+              summary: "SACCO-A: 2 payout(s) or PIN setup(s) held after a SIM-swap check"
+              runbook: docs/operations/runbooks/monitoring.md#mfisimswaphold

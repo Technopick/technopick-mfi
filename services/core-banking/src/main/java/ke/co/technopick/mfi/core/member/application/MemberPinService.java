@@ -7,6 +7,7 @@ import java.util.UUID;
 import ke.co.technopick.mfi.core.common.ConflictException;
 import ke.co.technopick.mfi.core.common.NotFoundException;
 import ke.co.technopick.mfi.core.notification.application.NotificationService;
+import ke.co.technopick.mfi.core.simswap.application.SimSwapService;
 import ke.co.technopick.mfi.core.tenancy.persistence.TenantSession;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -47,8 +48,9 @@ public class MemberPinService {
     private final Duration setupWindow;
     private final int maxAttempts;
     private final NotificationService notifications;
+    private final SimSwapService simSwap;
 
-    public MemberPinService(JdbcClient jdbc, TenantSession session, NotificationService notifications,
+    public MemberPinService(JdbcClient jdbc, TenantSession session, NotificationService notifications, SimSwapService simSwap,
                             @Value("${mfi.ussd.pin-setup-hours:24}") int setupHours,
                             @Value("${mfi.ussd.max-pin-attempts:3}") int maxAttempts) {
         if (setupHours < 1 || setupHours > 168) {
@@ -57,6 +59,7 @@ public class MemberPinService {
         this.jdbc = jdbc;
         this.session = session;
         this.notifications = notifications;
+        this.simSwap = simSwap;
         this.setupWindow = Duration.ofHours(setupHours);
         this.maxAttempts = maxAttempts;
     }
@@ -160,6 +163,11 @@ public class MemberPinService {
                 """).param("st", approve ? "APPROVED" : "REJECTED").param("actor", actor).param("why", why)
             .param("id", setupId).update();
         if (approve) {
+            // With SIM-swap checks on, the member chooses a PIN only once the check allows it (ADR-0080).
+            record M(String number, String msisdn) { }
+            M m = jdbc.sql("SELECT customer_number, msisdn FROM customer.customer WHERE customer_id = :c").param("c", s.customerId())
+                .query((rs, i) -> new M(rs.getString(1), rs.getString(2))).single();
+            simSwap.require(SimSwapService.Purpose.PIN_SETUP, setupId, m.msisdn(), m.number(), actor);
             jdbc.sql("""
                     INSERT INTO member.pin (tenant_id, customer_id, status, setup_id, setup_expires_at)
                     VALUES (tenancy.current_tenant(), :c, 'SETUP_OPEN', :s, clock_timestamp() + make_interval(secs => :secs))

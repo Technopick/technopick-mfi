@@ -126,6 +126,9 @@ services:
       MFI_CORE_BASE_URL: http://core:8080
       MFI_CORE_TOKEN_URI: http://keycloak:8080/realms/technopick/protocol/openid-connect/token
       MFI_CORE_CLIENT_SECRET: e2e-only-integration-secret
+      # SIM-swap answers from the TEST-ONLY simulator (ADR-0080); checks also need switching on per tenant.
+      MFI_SIM_SWAP_ENABLED: "true"
+      MFI_SIM_SWAP_PROVIDER: simulator
       # SMS through the TEST-ONLY SMS simulator (ADR-0035).
       MFI_SMS_ENABLED: "true"
       MFI_SMS_PROVIDER_URL: http://daraja-simulator:18092

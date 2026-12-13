@@ -70,4 +70,14 @@ class ProductionChecksTest {
                 s.smsApiKey(), s.smsCallbackBaseUrl(), s.smsDeliveryToken(), s.smsCidrs());
         assertThat(ProductionChecks.problems(typo, RELAY)).singleElement().asString().contains("use production, test-only or development");
     }
+
+    @Test
+    void simSwapNeedsARealProviderWhenOn() {
+        assertThat(ProductionChecks.simSwapProblems("production", false, "none")).isEmpty();
+        assertThat(ProductionChecks.simSwapProblems("production", true, "none")).singleElement().asString()
+            .contains("no provider is configured");
+        assertThat(ProductionChecks.simSwapProblems("production", false, "simulator")).singleElement().asString()
+            .contains("TEST-ONLY simulator");
+        assertThat(ProductionChecks.simSwapProblems("test-only", true, "simulator")).isEmpty();
+    }
 }

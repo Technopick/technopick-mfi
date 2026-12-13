@@ -92,6 +92,25 @@ public final class ProductionChecks {
         return p;
     }
 
+    /**
+     * SIM-swap checks (ADR-0080): in production they are either off, or on with a real provider. The
+     * simulator is TEST-ONLY; checks on with no provider would leave every guarded payout and PIN setup waiting.
+     */
+    public static List<String> simSwapProblems(String environment, boolean enabled, String provider) {
+        List<String> p = new ArrayList<>();
+        if (!ENVIRONMENTS.contains(environment) || !enforced(environment)) {
+            return p;
+        }
+        String name = provider == null ? "none" : provider.strip().toLowerCase(Locale.ROOT);
+        if ("simulator".equals(name)) {
+            p.add("the SIM-swap provider (MFI_SIM_SWAP_PROVIDER) is the TEST-ONLY simulator");
+        } else if (enabled && ("none".equals(name) || name.isEmpty())) {
+            p.add("SIM-swap checks are switched on (MFI_SIM_SWAP_ENABLED) but no provider is configured;"
+                    + " switch them off until a provider is chosen");
+        }
+        return p;
+    }
+
     private static void callbacks(List<String> p, String what, List<String> tokens, List<String> cidrs) {
         if (tokens.isEmpty()) {
             return;

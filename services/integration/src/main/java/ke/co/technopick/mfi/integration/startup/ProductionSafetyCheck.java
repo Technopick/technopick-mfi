@@ -1,9 +1,11 @@
 package ke.co.technopick.mfi.integration.startup;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 import ke.co.technopick.mfi.integration.core.CoreProperties;
 import ke.co.technopick.mfi.integration.daraja.DarajaProperties;
+import ke.co.technopick.mfi.integration.simswap.SimSwapProperties;
 import ke.co.technopick.mfi.integration.sms.SmsProperties;
 import ke.co.technopick.mfi.integration.ussd.UssdProperties;
 import org.slf4j.Logger;
@@ -25,15 +27,17 @@ public class ProductionSafetyCheck implements SmartInitializingSingleton {
     private final DarajaProperties daraja;
     private final UssdProperties ussd;
     private final SmsProperties sms;
+    private final SimSwapProperties simSwap;
 
     public ProductionSafetyCheck(Environment env, JdbcClient jdbc, CoreProperties core, DarajaProperties daraja, UssdProperties ussd,
-                                 SmsProperties sms) {
+                                 SmsProperties sms, SimSwapProperties simSwap) {
         this.env = env;
         this.jdbc = jdbc;
         this.core = core;
         this.daraja = daraja;
         this.ussd = ussd;
         this.sms = sms;
+        this.simSwap = simSwap;
     }
 
     @Override
@@ -58,7 +62,8 @@ public class ProductionSafetyCheck implements SmartInitializingSingleton {
                 ? jdbc.sql("SELECT current_user, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user")
                     .query((rs, n) -> new ProductionChecks.DatabaseFacts(rs.getString(1), rs.getBoolean(2), rs.getBoolean(3))).single()
                 : new ProductionChecks.DatabaseFacts("", false, false);
-        List<String> problems = ProductionChecks.problems(s, facts);
+        List<String> problems = new ArrayList<>(ProductionChecks.problems(s, facts));
+        problems.addAll(ProductionChecks.simSwapProblems(environment, simSwap.enabled(), simSwap.provider()));
         if (!problems.isEmpty()) {
             problems.forEach(p -> log.error("STARTUP_REFUSED: {}", p));
             throw new IllegalStateException("the integration runtime refuses to start in environment '" + environment + "': "

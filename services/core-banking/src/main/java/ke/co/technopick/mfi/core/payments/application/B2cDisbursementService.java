@@ -15,6 +15,7 @@ import ke.co.technopick.mfi.core.common.NotFoundException;
 import ke.co.technopick.mfi.core.customer.application.CustomerService;
 import ke.co.technopick.mfi.core.lending.application.LoanDisbursementService;
 import ke.co.technopick.mfi.core.messaging.persistence.Outbox;
+import ke.co.technopick.mfi.core.simswap.application.SimSwapService;
 import ke.co.technopick.mfi.core.tenancy.persistence.BusinessDates;
 import ke.co.technopick.mfi.core.tenancy.persistence.TenantSession;
 import org.slf4j.Logger;
@@ -65,16 +66,18 @@ public class B2cDisbursementService {
     private final BusinessDates businessDates;
     private final LoanDisbursementService loans;
     private final Outbox outbox;
+    private final SimSwapService simSwap;
     private final CustomerService customers;
 
     public B2cDisbursementService(JdbcClient jdbc, TenantSession session, BusinessDates businessDates,
-                                  LoanDisbursementService loans, Outbox outbox, CustomerService customers) {
+                                  LoanDisbursementService loans, Outbox outbox, CustomerService customers, SimSwapService simSwap) {
         this.customers = customers;
         this.jdbc = jdbc;
         this.session = session;
         this.businessDates = businessDates;
         this.loans = loans;
         this.outbox = outbox;
+        this.simSwap = simSwap;
     }
 
     @Transactional
@@ -163,9 +166,10 @@ public class B2cDisbursementService {
         if (approve) {
             jdbc.sql("UPDATE payments.b2c_disbursement SET status = 'APPROVED', decided_by = :actor WHERE disbursement_id = :id")
                 .param("actor", actor).param("id", id).update();
-            // Carries no personal data; the integration runtime claims the details on dispatch.
-            outbox.record(tenantId, "MpesaDisbursementApproved", "b2c_disbursement", id.toString(),
-                    "{\"disbursementId\":\"%s\",\"shortCode\":\"%s\"}".formatted(id, r.shortCode()), "b2c:" + id);
+            // With SIM-swap checks on, the payment waits for the check (ADR-0080); B2cSimSwapOutcomes sends it on.
+            if (!simSwap.require(SimSwapService.Purpose.B2C_PAYOUT, id, r.msisdn(), r.loanNumber(), actor)) {
+                approved(outbox, tenantId, id, r.shortCode());
+            }
         } else {
             jdbc.sql("""
                     UPDATE payments.b2c_disbursement SET status = 'REJECTED', decided_by = :actor, msisdn = NULL
@@ -174,6 +178,12 @@ public class B2cDisbursementService {
                 .param("actor", actor).param("id", id).update();
         }
         return view(tenantId, id);
+    }
+
+    /** Hands an approved, unheld disbursement to the integration runtime (carries no personal data). */
+    static void approved(Outbox outbox, UUID tenantId, UUID id, String shortCode) {
+        outbox.record(tenantId, "MpesaDisbursementApproved", "b2c_disbursement", id.toString(),
+                "{\"disbursementId\":\"%s\",\"shortCode\":\"%s\"}".formatted(id, shortCode), "b2c:" + id);
     }
 
     @Transactional(readOnly = true)

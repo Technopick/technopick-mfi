@@ -19,6 +19,7 @@ import ke.co.technopick.mfi.core.member.application.MemberService.MemberPaymentR
 import ke.co.technopick.mfi.core.savings.application.SavingsAccountService.SavingsAccountView;
 import ke.co.technopick.mfi.core.savings.application.SavingsAccountService.SavingsStatement;
 import ke.co.technopick.mfi.core.savings.application.SavingsAccountService.StatementLine;
+import ke.co.technopick.mfi.core.simswap.application.SimSwapService;
 import ke.co.technopick.mfi.core.tenancy.persistence.TenantSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -66,12 +67,13 @@ public class UssdService {
     private final TransactionTemplate tx;
     private final MemberService members;
     private final NotificationService notifications;
+    private final SimSwapService simSwap;
     private final BCryptPasswordEncoder bcrypt = new BCryptPasswordEncoder(10);
     private final int maxAttempts;
     private final int sessionSeconds;
 
     public UssdService(JdbcClient jdbc, TenantSession session, PlatformTransactionManager transactions, MemberService members,
-                       NotificationService notifications,
+                       NotificationService notifications, SimSwapService simSwap,
                        @Value("${mfi.ussd.max-pin-attempts:3}") int maxAttempts,
                        @Value("${mfi.ussd.session-max-seconds:180}") int sessionSeconds) {
         this.jdbc = jdbc;
@@ -79,6 +81,7 @@ public class UssdService {
         this.tx = new TransactionTemplate(transactions);
         this.members = members;
         this.notifications = notifications;
+        this.simSwap = simSwap;
         this.maxAttempts = maxAttempts;
         this.sessionSeconds = sessionSeconds;
     }
@@ -155,12 +158,13 @@ public class UssdService {
             return end(lang, "sessionError");
         }
 
-        record P(String status, String hash, int failed, boolean expired) { }
+        record P(String status, String hash, int failed, boolean expired, UUID setupId) { }
         P p = jdbc.sql("""
-                SELECT status, pin_hash, failed_attempts, setup_expires_at <= clock_timestamp()
+                SELECT status, pin_hash, failed_attempts, setup_expires_at <= clock_timestamp(), setup_id
                   FROM member.pin WHERE customer_id = :c FOR UPDATE
                 """).param("c", c.id())
-            .query((rs, i) -> new P(rs.getString(1), rs.getString(2), rs.getInt(3), rs.getBoolean(4))).optional().orElse(null);
+            .query((rs, i) -> new P(rs.getString(1), rs.getString(2), rs.getInt(3), rs.getBoolean(4), rs.getObject(5, UUID.class)))
+            .optional().orElse(null);
         if (p == null) {
             event(r.sessionId(), c.id(), "NO_PIN", null);
             return end(lang, "noPin", "visit");
@@ -173,6 +177,16 @@ public class UssdService {
             if (p.expired()) {
                 event(r.sessionId(), c.id(), "SETUP_EXPIRED", null);
                 return end(lang, "setupExpired", "visit");
+            }
+            // A SIM-swap check guarding this setup must allow it first (ADR-0080).
+            String check = simSwap.status(SimSwapService.Purpose.PIN_SETUP, p.setupId()).orElse("CLEAR");
+            if ("PENDING".equals(check)) {
+                event(r.sessionId(), c.id(), "SIM_SWAP_PENDING", null);
+                return end(lang, "simSwapPending");
+            }
+            if (!"CLEAR".equals(check) && !"RELEASED".equals(check)) {
+                event(r.sessionId(), c.id(), "SIM_SWAP_HELD", null);
+                return end(lang, "simSwapHeld", "visit");
             }
             return setup(r.sessionId(), c.id(), c.idNumber(), c.born(), msisdn, p.failed(), inputs, lang);
         }

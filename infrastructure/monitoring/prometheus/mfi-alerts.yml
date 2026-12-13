@@ -131,6 +131,20 @@ groups:
         annotations:
           summary: "{{ $labels.tenant }}: {{ $value }} closure payout(s) approved and not paid within the allowed days"
           runbook: docs/operations/runbooks/monitoring.md#mficlosurepayoutoverdue
+      - alert: MfiSimSwapCheckWaiting
+        expr: max by (tenant) (mfi_sim_swap_checks_waiting) > 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.tenant }}: {{ $value }} SIM-swap check(s) with no answer from the provider"
+          runbook: docs/operations/runbooks/monitoring.md#mfisimswapcheckwaiting
+      - alert: MfiSimSwapHold
+        expr: max by (tenant) (mfi_sim_swap_holds) > 0
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.tenant }}: {{ $value }} payout(s) or PIN setup(s) held after a SIM-swap check"
+          runbook: docs/operations/runbooks/monitoring.md#mfisimswaphold
       - alert: MfiAuditChainBroken
         expr: max by (tenant) (mfi_audit_chain_broken) == 1
         labels: {severity: critical}

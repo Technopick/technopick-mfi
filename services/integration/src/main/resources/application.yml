@@ -83,6 +83,13 @@ mfi:
     allowed-cidrs: []
     poll-interval-ms: 2000
     batch-size: 20
+  sim-swap:
+    # SIM-swap checks (ADR-0080). Off until a provider is chosen and approved. "simulator" is TEST-ONLY and
+    # refused in production; the real provider's adapter is added when it is chosen.
+    enabled: ${MFI_SIM_SWAP_ENABLED:false}
+    provider: ${MFI_SIM_SWAP_PROVIDER:none}
+    poll-interval-ms: 5000
+    batch-size: 20
   outbox:
     enabled: ${MFI_OUTBOX_RELAY_ENABLED:true}
     poll-interval-ms: ${MFI_OUTBOX_POLL_MS:1000}
