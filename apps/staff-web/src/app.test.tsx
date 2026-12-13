@@ -298,21 +298,23 @@ describe("screens", () => {
     cleanup();
     let paid = false;
     const approved = { ...closure, status: "APPROVED", decidedBy: "user:bm-1", businessDate: "2026-12-13",
-      payoutStatus: "AWAITING_PAYMENT" };
+      payoutStatus: "AWAITING_PAYMENT", daysWaiting: 6, overdue: true };
     const settings = { payoutsPayableAccount: "2980-CLOSURE-PAYOUTS", bankAccount: "1020-BANK", fee: "150.00",
-      feeIncomeAccount: "4700-CLOSURE-FEES", payoutsAwaiting: 1, amountAwaiting: "19850.00" };
+      feeIncomeAccount: "4700-CLOSURE-FEES", payoutsAwaiting: 1, amountAwaiting: "19850.00", maxPayoutDays: 5, payoutsOverdue: 1 };
     const fin = fakeApi({
       "GET /api/v1/savings/account-closures?status=REQUESTED": () => [],
       "GET /api/v1/savings/account-closures?status=APPROVED": () => [paid ? { ...approved, payoutStatus: "PAID", paidReference: "FT26001" }
         : approved],
       "GET /api/v1/savings/account-closures?awaitingPayment=true": () => (paid ? [] : [approved]),
-      "GET /api/v1/savings/closure-settings": () => ({ ...settings, payoutsAwaiting: paid ? 0 : 1 }),
+      "GET /api/v1/savings/closure-settings": () => ({ ...settings, payoutsAwaiting: paid ? 0 : 1, payoutsOverdue: paid ? 0 : 1 }),
       "POST /api/v1/savings/account-closures/cl-9/payment": () => { paid = true;
         return { ...approved, payoutStatus: "PAID", paidReference: "FT26001" }; },
       "PUT /api/v1/savings/closure-settings": (body) => ({ ...settings, ...(body as object) }),
     });
     renderAt("/account-closures", session("fin-1", "FINANCE"), fin.api);
     expect(await screen.findByText(/1 closure payout\(s\) of/)).toBeTruthy();
+    expect(screen.getByText(/1 closure payout\(s\) waiting longer than 5 business/)).toBeTruthy();
+    expect(screen.getByText("overdue: waiting 6 business days")).toBeTruthy();
     const record = await screen.findByRole("button", { name: "Record payment" });
     expect((record as HTMLButtonElement).disabled).toBe(true);
     await userEvent.type(screen.getByLabelText("Bank reference for 2000000031"), "FT26001");
@@ -326,7 +328,8 @@ describe("screens", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save closure settings" }));
     expect(await screen.findByText("Closure settings saved.")).toBeTruthy();
     expect(fin.calls.find((c) => c.method === "PUT")?.body).toMatchObject({ fee: "200", payoutsPayableAccount: "2980-CLOSURE-PAYOUTS",
-      bankAccount: "1020-BANK", feeIncomeAccount: "4700-CLOSURE-FEES" });
+      bankAccount: "1020-BANK", feeIncomeAccount: "4700-CLOSURE-FEES", maxPayoutDays: 5 });
+    expect(screen.queryByText(/waiting longer than/)).toBeNull();
   });
 
   it("lets finance confirm an insider, record an off-balance-sheet item and keep insiders from guaranteeing", async () => {

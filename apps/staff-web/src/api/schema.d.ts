@@ -5173,6 +5173,8 @@ export interface components {
             bankAccount?: string;
             fee?: number;
             feeIncomeAccount?: string;
+            /** Format: int32 */
+            maxPayoutDays?: number;
             payoutsPayableAccount?: string;
         };
         ClosureSettingsView: {
@@ -5181,7 +5183,11 @@ export interface components {
             fee?: string;
             feeIncomeAccount?: string;
             /** Format: int32 */
+            maxPayoutDays?: number;
+            /** Format: int32 */
             payoutsAwaiting?: number;
+            /** Format: int32 */
+            payoutsOverdue?: number;
             payoutsPayableAccount?: string;
             /** Format: date-time */
             updatedAt?: string;
@@ -5200,6 +5206,8 @@ export interface components {
             closureId?: string;
             currency?: string;
             customerNumber?: string;
+            /** Format: int32 */
+            daysWaiting?: number;
             /** Format: date-time */
             decidedAt?: string;
             decidedBy?: string;
@@ -5210,6 +5218,7 @@ export interface components {
             interestGross?: string;
             interestTax?: string;
             msisdnMasked?: string;
+            overdue?: boolean;
             paidBy?: string;
             /** Format: date */
             paidOn?: string;

@@ -150,12 +150,15 @@ export function AccountClosuresPage() {
   const [bank, setBank] = useState<string | null>(null);
   const [fee, setFee] = useState<string | null>(null);
   const [feeIncome, setFeeIncome] = useState<string | null>(null);
+  const [maxDays, setMaxDays] = useState<string | null>(null);
   const payableValue = payable ?? settings.data?.payoutsPayableAccount ?? "";
   const bankValue = bank ?? settings.data?.bankAccount ?? "";
   const feeValue = fee ?? settings.data?.fee ?? "0.00";
   const feeIncomeValue = feeIncome ?? settings.data?.feeIncomeAccount ?? "";
+  const maxDaysValue = maxDays ?? String(settings.data?.maxPayoutDays ?? 5);
+  const maxDaysOk = /^\d{1,2}$/.test(maxDaysValue) && Number(maxDaysValue) >= 1 && Number(maxDaysValue) <= 60;
   const feeOk = /^\d{1,6}(\.\d{1,2})?$/.test(feeValue.trim()) && Number(feeValue) <= 100000;
-  const settingsOk = feeOk && (Number(feeValue) === 0 || feeIncomeValue.trim() !== "") && (bankValue.trim() === "" || payableValue.trim() !== "");
+  const settingsOk = feeOk && maxDaysOk && (Number(feeValue) === 0 || feeIncomeValue.trim() !== "") && (bankValue.trim() === "" || payableValue.trim() !== "");
   const waiting = useLoad<Closure[]>(`${BASE}/account-closures?status=REQUESTED`);
   const recent = useLoad<Closure[]>(`${BASE}/account-closures?status=APPROVED`);
   const action = useAction();
@@ -166,12 +169,13 @@ export function AccountClosuresPage() {
     e.preventDefault();
     const r = await action.run(() => api.put<ClosureSettings>(`${BASE}/closure-settings`, {
       payoutsPayableAccount: payableValue.trim() || undefined, bankAccount: bankValue.trim() || undefined, fee: feeValue.trim(),
-      feeIncomeAccount: feeIncomeValue.trim() || undefined }));
+      feeIncomeAccount: feeIncomeValue.trim() || undefined, maxPayoutDays: Number(maxDaysValue) }));
     if (r) {
       setPayable(null);
       setBank(null);
       setFee(null);
       setFeeIncome(null);
+      setMaxDays(null);
       setNotice("Closure settings saved.");
       settings.reload();
     }
@@ -212,6 +216,10 @@ export function AccountClosuresPage() {
       <p className="muted">Close an account from its page. The member stays; to leave the Sacco use Members leaving.</p>
       {notice && <p className="ok" role="status">{notice}</p>}
       <ProblemBox problem={waiting.error ?? recent.error ?? awaiting.error ?? settings.error ?? action.error} />
+      {Number(settings.data?.payoutsOverdue ?? 0) > 0 && (
+        <p className="warning">{settings.data?.payoutsOverdue} closure payout(s) waiting longer than {settings.data?.maxPayoutDays} business
+          day(s): pay them and record the payment, or tell the branch manager why they cannot be paid.</p>
+      )}
       {Number(settings.data?.payoutsAwaiting ?? 0) > 0 && (
         <p className="warning">{settings.data?.payoutsAwaiting} closure payout(s) of <Money amount={settings.data?.amountAwaiting} /> approved
           and not yet paid.</p>
@@ -266,7 +274,8 @@ export function AccountClosuresPage() {
                 return (
                   <tr key={id}>
                     <td>{c.accountNumber}<div className="muted small">{c.customerNumber}</div></td>
-                    <td>{c.businessDate}<div className="muted small">asked by {c.requestedBy}</div></td>
+                    <td>{c.businessDate}<div className="muted small">asked by {c.requestedBy}</div>
+                      {c.overdue && <div className="warning small">overdue: waiting {c.daysWaiting} business days</div>}</td>
                     <td className="num"><Money amount={c.payout} currency={c.currency} /></td>
                     <td>{payoutText(c)}{c.bankAccountName && <div className="muted small">{c.bankAccountName}</div>}</td>
                     <td>
@@ -312,6 +321,7 @@ export function AccountClosuresPage() {
             <label>Bank account bank payouts are paid from<input value={bankValue} onChange={(e) => setBank(e.target.value)} maxLength={40} /></label>
             <label>Closure fee<input value={feeValue} onChange={(e) => setFee(e.target.value)} inputMode="decimal" /></label>
             <label>Closure fee income account<input value={feeIncomeValue} onChange={(e) => setFeeIncome(e.target.value)} maxLength={40} /></label>
+            <label>Most business days a payout may wait<input value={maxDaysValue} onChange={(e) => setMaxDays(e.target.value)} inputMode="numeric" /></label>
             <p className="muted small">M-Pesa payouts need the payable account; bank payouts also need the bank account. The fee is never more
               than what the account pays out.</p>
             <div className="actions"><button type="submit" disabled={action.busy || !settingsOk}>Save closure settings</button></div>
@@ -320,7 +330,7 @@ export function AccountClosuresPage() {
           <p>{settings.data?.payoutsPayableAccount
             ? `M-Pesa payouts${settings.data.bankAccount ? " and bank payouts" : ""} are offered.`
             : "Finance has not set up M-Pesa or bank payouts."}
-            {" "}Closure fee: {formatAmount(settings.data?.fee ?? "0.00")}.</p>
+            {" "}Closure fee: {formatAmount(settings.data?.fee ?? "0.00")}. Payouts may wait {settings.data?.maxPayoutDays ?? 5} business day(s).</p>
         )}
       </Section>
     </>

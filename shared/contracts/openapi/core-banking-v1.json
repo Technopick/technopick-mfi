@@ -1642,6 +1642,12 @@
             "minLength": 0,
             "type": "string"
           },
+          "maxPayoutDays": {
+            "format": "int32",
+            "maximum": 60,
+            "minimum": 1,
+            "type": "integer"
+          },
           "payoutsPayableAccount": {
             "maxLength": 40,
             "minLength": 0,
@@ -1664,7 +1670,15 @@
           "feeIncomeAccount": {
             "type": "string"
           },
+          "maxPayoutDays": {
+            "format": "int32",
+            "type": "integer"
+          },
           "payoutsAwaiting": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "payoutsOverdue": {
             "format": "int32",
             "type": "integer"
           },
@@ -1718,6 +1732,10 @@
           "customerNumber": {
             "type": "string"
           },
+          "daysWaiting": {
+            "format": "int32",
+            "type": "integer"
+          },
           "decidedAt": {
             "format": "date-time",
             "type": "string"
@@ -1743,6 +1761,9 @@
           },
           "msisdnMasked": {
             "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
           },
           "paidBy": {
             "type": "string"
