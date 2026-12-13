@@ -329,6 +329,48 @@ describe("screens", () => {
       bankAccount: "1020-BANK", feeIncomeAccount: "4700-CLOSURE-FEES" });
   });
 
+  it("lets finance confirm an insider, record an off-balance-sheet item and keep insiders from guaranteeing", async () => {
+    let confirmed = false;
+    let allowed = false;
+    const pending = { insiderId: "in-2", customerNumber: "CU26-0000005", memberName: "Achieng Otieno", category: "EMPLOYEE",
+      position: "Teller", reason: "Employed as teller", fromDate: "2026-11-01", status: "PENDING", recordedBy: "user:sup-1",
+      recordedAt: "2026-12-13T07:00:00Z", loans: 0, outstandingPrincipal: "0.00", guaranteesPledged: 0 };
+    const director = { insiderId: "in-1", customerNumber: "CU26-0000002", memberName: "Wanjiku Kamau", category: "DIRECTOR",
+      position: "Chair", reason: "Elected at the AGM", fromDate: "2026-06-30", status: "ACTIVE", recordedBy: "user:fin-2",
+      recordedAt: "2026-07-01T07:00:00Z", decidedBy: "user:sup-1", loans: 1, outstandingPrincipal: "12000.00",
+      loansAsOf: "2026-12-12", guaranteesPledged: 1 };
+    const fake = fakeApi({
+      "GET /api/v1/regulatory/insiders": () => [director, confirmed ? { ...pending, status: "ACTIVE", decidedBy: "user:fin-1" } : pending],
+      "GET /api/v1/regulatory/off-balance-items": () => [],
+      "GET /api/v1/regulatory/insider-settings": () => ({ insidersMayGuarantee: allowed }),
+      "POST /api/v1/regulatory/insiders/in-2/confirm": () => { confirmed = true; return { ...pending, status: "ACTIVE" }; },
+      "POST /api/v1/regulatory/off-balance-items": (body) => ({ itemId: "ob-1", status: "PENDING", currency: "KES",
+        ...(body as object) }),
+      "PUT /api/v1/regulatory/insider-settings": (body) => { allowed = (body as { insidersMayGuarantee: boolean }).insidersMayGuarantee;
+        return { insidersMayGuarantee: allowed }; },
+    });
+    renderAt("/regulatory/insiders", session("fin-1", "FINANCE"), fake.api);
+    expect(await screen.findByText("guarantees 1 loan(s)")).toBeTruthy();
+    expect(screen.getByText(/Insiders may not guarantee loans/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(await screen.findByText("insider CU26-0000005 confirmed.", { exact: false })).toBeTruthy();
+    expect(fake.calls.some((c) => c.path.endsWith("/insiders/in-2/confirm"))).toBe(true);
+
+    await userEvent.type(screen.getByLabelText("Reference"), "BG-001");
+    await userEvent.type(screen.getByLabelText("Counterparty"), "Test Landlord Ltd");
+    await userEvent.type(screen.getByLabelText("Amount"), "250000");
+    fireEvent.change(screen.getByLabelText("Open from"), { target: { value: "2026-11-01" } });
+    await userEvent.type(screen.getByLabelText("Description"), "Bank guarantee for the office lease");
+    await userEvent.click(screen.getByRole("button", { name: "Record item" }));
+    expect(await screen.findByText("Item BG-001 of 250,000.00 recorded. Another person must confirm it.")).toBeTruthy();
+    expect(fake.calls.find((c) => c.path.endsWith("/off-balance-items") && c.method === "POST")?.body).toMatchObject({
+      category: "GUARANTEE_COMMITMENT", reference: "BG-001", amount: "250000", fromDate: "2026-11-01" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Allow insiders to guarantee" }));
+    expect(await screen.findByText("Insiders may now guarantee loans.")).toBeTruthy();
+    expect(fake.calls.find((c) => c.method === "PUT")?.body).toEqual({ insidersMayGuarantee: true });
+  });
+
   it("lets a supervisor add a public holiday and close Sundays", async () => {
     let holidays: Record<string, unknown>[] = [];
     let sunday = false;
@@ -1952,7 +1994,7 @@ describe("screens", () => {
     expect(await screen.findByText("2000000014")).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Worklist", "Loan limits", "Guarantor calls", "Member shares", "Fixed deposits", "Savings rates", "Members leaving", "Account closures", "Credit refunds", "Reschedules", "General ledger", "Prudential returns",
-      "SASRA returns", "Statement forms", "M-Pesa statements", "B2C float", "Provisioning", "Year-end close", "Appropriations", "Dividends", "Cash orders"]);
+      "SASRA returns", "Insiders and contingencies", "Statement forms", "M-Pesa statements", "B2C float", "Provisioning", "Year-end close", "Appropriations", "Dividends", "Cash orders"]);
   });
 
   it("flags control accounts that do not match their records", async () => {
@@ -2119,6 +2161,8 @@ describe("screens", () => {
     });
     renderAt("/ledger/appropriations", session("fin-1", "FINANCE"), api);
     const pct = await screen.findByLabelText("Share of the net surplus (%)");
+    // wait for the saved settings to fill the field, or they can overwrite what is typed
+    await waitFor(() => expect((pct as HTMLInputElement).value).toBe("20.00"));
     await userEvent.clear(pct);
     await userEvent.type(pct, "25");
     await userEvent.click(screen.getByRole("button", { name: "Save statutory reserve settings" }));

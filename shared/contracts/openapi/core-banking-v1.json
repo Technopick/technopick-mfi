@@ -4662,6 +4662,140 @@
         },
         "type": "object"
       },
+      "InsiderRequest": {
+        "properties": {
+          "category": {
+            "enum": [
+              "DIRECTOR",
+              "EMPLOYEE"
+            ],
+            "type": "string"
+          },
+          "customerNumber": {
+            "maxLength": 12,
+            "minLength": 0,
+            "type": "string"
+          },
+          "fromDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "position": {
+            "maxLength": 80,
+            "minLength": 2,
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 300,
+            "minLength": 5,
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "customerNumber",
+          "fromDate",
+          "position",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "InsiderSettingsRequest": {
+        "properties": {
+          "insidersMayGuarantee": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "InsiderSettingsView": {
+        "properties": {
+          "insidersMayGuarantee": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "InsiderView": {
+        "properties": {
+          "category": {
+            "enum": [
+              "DIRECTOR",
+              "EMPLOYEE"
+            ],
+            "type": "string"
+          },
+          "customerNumber": {
+            "type": "string"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "decisionReason": {
+            "type": "string"
+          },
+          "endReason": {
+            "type": "string"
+          },
+          "endedBy": {
+            "type": "string"
+          },
+          "fromDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "guaranteesPledged": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "insiderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lastDay": {
+            "format": "date",
+            "type": "string"
+          },
+          "loans": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "loansAsOf": {
+            "format": "date",
+            "type": "string"
+          },
+          "memberName": {
+            "type": "string"
+          },
+          "outstandingPrincipal": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recordedBy": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Investments": {
         "properties": {
           "checks": {
@@ -5787,6 +5921,110 @@
         ],
         "type": "object"
       },
+      "OffBalanceItemRequest": {
+        "properties": {
+          "amount": {
+            "minimum": 0.01,
+            "type": "number"
+          },
+          "category": {
+            "enum": [
+              "GUARANTEE_COMMITMENT",
+              "OTHER_CONTINGENT"
+            ],
+            "type": "string"
+          },
+          "counterparty": {
+            "maxLength": 120,
+            "minLength": 2,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 200,
+            "minLength": 5,
+            "type": "string"
+          },
+          "fromDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 60,
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "category",
+          "counterparty",
+          "description",
+          "fromDate",
+          "reference"
+        ],
+        "type": "object"
+      },
+      "OffBalanceItemView": {
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "GUARANTEE_COMMITMENT",
+              "OTHER_CONTINGENT"
+            ],
+            "type": "string"
+          },
+          "counterparty": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "decisionReason": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "endReason": {
+            "type": "string"
+          },
+          "endedBy": {
+            "type": "string"
+          },
+          "fromDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "itemId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lastDay": {
+            "format": "date",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recordedBy": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "OpenItem": {
         "properties": {
           "ageDays": {
@@ -6633,6 +6871,34 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "RegisterDecision": {
+        "properties": {
+          "reason": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RegisterEnd": {
+        "properties": {
+          "lastDay": {
+            "format": "date",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 300,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "lastDay",
+          "reason"
+        ],
         "type": "object"
       },
       "RegulatoryLine": {
@@ -17975,6 +18241,238 @@
         ]
       }
     },
+    "/api/v1/regulatory/insider-settings": {
+      "get": {
+        "operationId": "DisclosureRegister_insiderSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsiderSettingsView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "disclosure-register-controller"
+        ]
+      },
+      "put": {
+        "operationId": "DisclosureRegister_saveInsiderSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsiderSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsiderSettingsView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "disclosure-register-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/insiders": {
+      "get": {
+        "operationId": "DisclosureRegister_insiders",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "all",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InsiderView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "disclosure-register-controller"
+        ]
+      },
+      "post": {
+        "operationId": "DisclosureRegister_recordInsider",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsiderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsiderView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "disclosure-register-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/insiders/{insiderId}/confirm": {
+      "post": {
+        "operationId": "DisclosureRegister_confirmInsider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "insiderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsiderView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "disclosure-register-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/insiders/{insiderId}/end": {
+      "post": {
+        "operationId": "DisclosureRegister_endInsider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "insiderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterEnd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsiderView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "disclosure-register-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/insiders/{insiderId}/reject": {
+      "post": {
+        "operationId": "DisclosureRegister_rejectInsider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "insiderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsiderView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "disclosure-register-controller"
+        ]
+      }
+    },
     "/api/v1/regulatory/mapping": {
       "get": {
         "operationId": "Regulatory_mapping",
@@ -18020,6 +18518,190 @@
         },
         "tags": [
           "regulatory-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/off-balance-items": {
+      "get": {
+        "operationId": "DisclosureRegister_offBalanceItems",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "all",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OffBalanceItemView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "disclosure-register-controller"
+        ]
+      },
+      "post": {
+        "operationId": "DisclosureRegister_recordItem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OffBalanceItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffBalanceItemView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "disclosure-register-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/off-balance-items/{itemId}/confirm": {
+      "post": {
+        "operationId": "DisclosureRegister_confirmItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffBalanceItemView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "disclosure-register-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/off-balance-items/{itemId}/end": {
+      "post": {
+        "operationId": "DisclosureRegister_endItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterEnd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffBalanceItemView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "disclosure-register-controller"
+        ]
+      }
+    },
+    "/api/v1/regulatory/off-balance-items/{itemId}/reject": {
+      "post": {
+        "operationId": "DisclosureRegister_rejectItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffBalanceItemView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "disclosure-register-controller"
         ]
       }
     },

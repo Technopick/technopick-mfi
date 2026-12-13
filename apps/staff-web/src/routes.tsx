@@ -27,6 +27,7 @@ import { ReconciliationPage } from "./pages/ReconciliationPage";
 import { PrudentialPage, RegulatorySetupPage } from "./pages/RegulatoryPages";
 import { SasraReturnsPage } from "./pages/SasraReturnsPage";
 import { StatementFormsPage, StatementMappingPage } from "./pages/StatementFormsPages";
+import { DisclosureRegistersPage } from "./pages/DisclosureRegistersPage";
 import { CreditRefundsPage } from "./pages/SettlementPages";
 import { PinRequestsPage } from "./pages/MemberPinPages";
 import { SmsPage } from "./pages/SmsPages";
@@ -87,6 +88,7 @@ export const routes: RouteObject[] = [
       { path: "regulatory/setup", element: <RegulatorySetupPage /> },
       { path: "regulatory/returns", element: <SasraReturnsPage /> },
       { path: "regulatory/forms", element: <StatementFormsPage /> },
+      { path: "regulatory/insiders", element: <DisclosureRegistersPage /> },
       { path: "regulatory/statement-mapping", element: <StatementMappingPage /> },
       { path: "write-offs", element: <WriteOffsPage /> },
       { path: "credit-refunds", element: <CreditRefundsPage /> },

@@ -3172,6 +3172,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/regulatory/insider-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DisclosureRegister_insiderSettings"];
+        put: operations["DisclosureRegister_saveInsiderSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/insiders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DisclosureRegister_insiders"];
+        put?: never;
+        post: operations["DisclosureRegister_recordInsider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/insiders/{insiderId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DisclosureRegister_confirmInsider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/insiders/{insiderId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DisclosureRegister_endInsider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/insiders/{insiderId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DisclosureRegister_rejectInsider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/regulatory/mapping": {
         parameters: {
             query?: never;
@@ -3182,6 +3262,70 @@ export interface paths {
         get: operations["Regulatory_mapping"];
         put: operations["Regulatory_updateMapping"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/off-balance-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DisclosureRegister_offBalanceItems"];
+        put?: never;
+        post: operations["DisclosureRegister_recordItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/off-balance-items/{itemId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DisclosureRegister_confirmItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/off-balance-items/{itemId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DisclosureRegister_endItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regulatory/off-balance-items/{itemId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DisclosureRegister_rejectItem"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5976,6 +6120,53 @@ export interface components {
             totalExpenses?: string;
             totalIncome?: string;
         };
+        InsiderRequest: {
+            /** @enum {string} */
+            category: "DIRECTOR" | "EMPLOYEE";
+            customerNumber: string;
+            /** Format: date */
+            fromDate: string;
+            position: string;
+            reason: string;
+        };
+        InsiderSettingsRequest: {
+            insidersMayGuarantee?: boolean;
+        };
+        InsiderSettingsView: {
+            insidersMayGuarantee?: boolean;
+            /** Format: date-time */
+            updatedAt?: string;
+            updatedBy?: string;
+        };
+        InsiderView: {
+            /** @enum {string} */
+            category?: "DIRECTOR" | "EMPLOYEE";
+            customerNumber?: string;
+            decidedBy?: string;
+            decisionReason?: string;
+            endReason?: string;
+            endedBy?: string;
+            /** Format: date */
+            fromDate?: string;
+            /** Format: int32 */
+            guaranteesPledged?: number;
+            /** Format: uuid */
+            insiderId?: string;
+            /** Format: date */
+            lastDay?: string;
+            /** Format: int32 */
+            loans?: number;
+            /** Format: date */
+            loansAsOf?: string;
+            memberName?: string;
+            outstandingPrincipal?: string;
+            position?: string;
+            reason?: string;
+            /** Format: date-time */
+            recordedAt?: string;
+            recordedBy?: string;
+            status?: string;
+        };
         Investments: {
             checks?: components["schemas"]["LimitCheck"][];
             coreCapital?: string;
@@ -6344,6 +6535,39 @@ export interface components {
             date: string;
             name: string;
         };
+        OffBalanceItemRequest: {
+            amount: number;
+            /** @enum {string} */
+            category: "GUARANTEE_COMMITMENT" | "OTHER_CONTINGENT";
+            counterparty: string;
+            description: string;
+            /** Format: date */
+            fromDate: string;
+            reference: string;
+        };
+        OffBalanceItemView: {
+            amount?: string;
+            /** @enum {string} */
+            category?: "GUARANTEE_COMMITMENT" | "OTHER_CONTINGENT";
+            counterparty?: string;
+            currency?: string;
+            decidedBy?: string;
+            decisionReason?: string;
+            description?: string;
+            endReason?: string;
+            endedBy?: string;
+            /** Format: date */
+            fromDate?: string;
+            /** Format: uuid */
+            itemId?: string;
+            /** Format: date */
+            lastDay?: string;
+            /** Format: date-time */
+            recordedAt?: string;
+            recordedBy?: string;
+            reference?: string;
+            status?: string;
+        };
         OpenItem: {
             /** Format: int32 */
             ageDays?: number;
@@ -6643,6 +6867,14 @@ export interface components {
             shortCode?: string;
             status?: string;
             tillCode?: string;
+        };
+        RegisterDecision: {
+            reason?: string;
+        };
+        RegisterEnd: {
+            /** Format: date */
+            lastDay: string;
+            reason: string;
         };
         RegulatoryLine: {
             accountClass?: string;
@@ -13180,6 +13412,174 @@ export interface operations {
             };
         };
     };
+    DisclosureRegister_insiderSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsiderSettingsView"];
+                };
+            };
+        };
+    };
+    DisclosureRegister_saveInsiderSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InsiderSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsiderSettingsView"];
+                };
+            };
+        };
+    };
+    DisclosureRegister_insiders: {
+        parameters: {
+            query?: {
+                all?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsiderView"][];
+                };
+            };
+        };
+    };
+    DisclosureRegister_recordInsider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InsiderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsiderView"];
+                };
+            };
+        };
+    };
+    DisclosureRegister_confirmInsider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                insiderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RegisterDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsiderView"];
+                };
+            };
+        };
+    };
+    DisclosureRegister_endInsider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                insiderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterEnd"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsiderView"];
+                };
+            };
+        };
+    };
+    DisclosureRegister_rejectInsider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                insiderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsiderView"];
+                };
+            };
+        };
+    };
     Regulatory_mapping: {
         parameters: {
             query?: never;
@@ -13220,6 +13620,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegulatoryMapping"];
+                };
+            };
+        };
+    };
+    DisclosureRegister_offBalanceItems: {
+        parameters: {
+            query?: {
+                all?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffBalanceItemView"][];
+                };
+            };
+        };
+    };
+    DisclosureRegister_recordItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OffBalanceItemRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffBalanceItemView"];
+                };
+            };
+        };
+    };
+    DisclosureRegister_confirmItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RegisterDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffBalanceItemView"];
+                };
+            };
+        };
+    };
+    DisclosureRegister_endItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterEnd"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffBalanceItemView"];
+                };
+            };
+        };
+    };
+    DisclosureRegister_rejectItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffBalanceItemView"];
                 };
             };
         };
