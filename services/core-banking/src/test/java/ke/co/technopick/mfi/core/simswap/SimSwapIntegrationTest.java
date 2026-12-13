@@ -199,7 +199,7 @@ class SimSwapIntegrationTest {
         // 2. A payout waits for its check; an old SIM change clears it and only then is it handed on.
         String d1 = approved(1);
         assertEquals(0, events("MpesaDisbursementApproved", d1));
-        call(post(B + "/" + d1 + "/dispatch"), SWITCH, TENANT).andExpect(status().isUnprocessableEntity())
+        call(post(B + "/" + d1 + "/dispatch"), SWITCH, TENANT).andExpect(status().isUnprocessableContent())
             .andExpect(jsonPath("$.code").value("SIM_SWAP_HOLD"));
         call(post(G + "/due"), OPS, "{\"limit\":10}").andExpect(status().isForbidden());
         String json = body(call(post(G + "/due"), SWITCH, "{\"limit\":10}").andExpect(status().isOk())
