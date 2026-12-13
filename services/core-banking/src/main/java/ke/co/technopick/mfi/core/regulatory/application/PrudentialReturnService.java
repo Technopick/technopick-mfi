@@ -58,7 +58,8 @@ public class PrudentialReturnService {
                                          String provisionWatchPct, String provisionSubstandardPct, String provisionDoubtfulPct,
                                          String provisionLossPct, boolean includeCurrentYearSurplus,
                                          boolean interestSuspensionEnabled, String interestSuspenseAccount, boolean regulationDefaults,
-                                         String updatedBy, OffsetDateTime updatedAt) { }
+                                         String updatedBy, OffsetDateTime updatedAt, String maxLandBuildingsPct, String maxNonEarningPct,
+                                         String maxInvestmentsCorePct, String maxInvestmentsDepositPct) { }
 
     /** A ceiling (Reg 48): the ratio, the limit and the excess over it (negative when within), as Form 5 shows them. */
     public record LimitCheck(String code, String label, String numerator, String denominator, String valuePct, String limitPct,

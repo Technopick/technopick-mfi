@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -207,6 +208,30 @@ class SasraReturnsIntegrationTest {
         BigDecimal assets = new BigDecimal(JsonPath.<String>read(p, "$.investments.totalAssets"));
         assertEquals(List.of(new BigDecimal("60000").multiply(new BigDecimal("100")).divide(assets, 2, java.math.RoundingMode.HALF_UP).toPlainString()),
                 JsonPath.read(p, "$.investments.checks[?(@.code == 'LAND_TO_ASSETS')].valuePct"));
+
+        // Reg 48 limits are settings (ADR-0077): a limit left out keeps its value; out of range or land above non-earning is
+        // refused; Form 5 uses the new limit; the change is kept with the old and new value. Then back to the regulation's 5%.
+        String withLimits = SETTINGS.replace("\"interestSuspenseAccount\":null", "\"interestSuspenseAccount\":null,%s");
+        mvc.perform(get(P + "/settings").with(SUP)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.maxLandBuildingsPct").value("5.00")).andExpect(jsonPath("$.maxInvestmentsCorePct").value("40.00"));
+        mvc.perform(put(P + "/settings").with(FINANCE).contentType(MediaType.APPLICATION_JSON)
+                .content(withLimits.formatted("\"maxInvestmentsDepositPct\":\"101\""))).andExpect(status().isBadRequest());
+        mvc.perform(put(P + "/settings").with(FINANCE).contentType(MediaType.APPLICATION_JSON)
+                .content(withLimits.formatted("\"maxLandBuildingsPct\":\"12\""))).andExpect(status().isBadRequest());
+        mvc.perform(put(P + "/settings").with(SUP).contentType(MediaType.APPLICATION_JSON)
+                .content(withLimits.formatted("\"maxInvestmentsDepositPct\":\"20\""))).andExpect(status().isForbidden());
+        mvc.perform(put(P + "/settings").with(FINANCE).contentType(MediaType.APPLICATION_JSON)
+                .content(withLimits.formatted("\"maxInvestmentsDepositPct\":\"20\""))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.maxInvestmentsDepositPct").value("20.00")).andExpect(jsonPath("$.maxNonEarningPct").value("10.00"));
+        String p20 = json(P + "/prudential?asOf=2026-11-30");
+        assertEquals(List.of("20.00"), JsonPath.read(p20, "$.investments.checks[?(@.code == 'INVESTMENTS_TO_DEPOSITS')].limitPct"));
+        String history = mvc.perform(get(P + "/settings/history").with(SUP)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        assertEquals("user:finance-1", JsonPath.read(history, "$[0].changedBy"));
+        assertEquals(List.of(Map.of("setting", "max_investments_deposit_pct", "from", "5.00", "to", "20.00")),
+                JsonPath.read(history, "$[0].changes"));
+        mvc.perform(put(P + "/settings").with(FINANCE).contentType(MediaType.APPLICATION_JSON)
+                .content(withLimits.formatted("\"maxInvestmentsDepositPct\":\"5\""))).andExpect(status().isOk());
 
         // The register: only closed month ends (quarter ends for Forms 4 and 5); finance prepares.
         prepare(SUP, "FORM3_DEPOSITS", "2026-11-30", 403);

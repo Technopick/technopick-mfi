@@ -8,6 +8,7 @@ import ke.co.technopick.mfi.core.regulatory.application.PrudentialReturnService.
 import ke.co.technopick.mfi.core.regulatory.application.PrudentialReturnService.PrudentialReturn;
 import ke.co.technopick.mfi.core.regulatory.application.PrudentialReturnService.PrudentialSettingsView;
 import ke.co.technopick.mfi.core.regulatory.application.PrudentialSettingsService;
+import ke.co.technopick.mfi.core.regulatory.application.PrudentialSettingsService.PrudentialSettingsChange;
 import ke.co.technopick.mfi.core.regulatory.application.PrudentialSettingsService.PrudentialSettingsRequest;
 import ke.co.technopick.mfi.core.regulatory.application.PrudentialSettingsService.RegulatoryMapping;
 import ke.co.technopick.mfi.core.regulatory.application.PrudentialSettingsService.RegulatoryMappingRequest;
@@ -52,6 +53,12 @@ public class RegulatoryController {
     @PreAuthorize("hasAnyRole('FINANCE', 'SUPERVISOR')")
     public PrudentialSettingsView settings() {
         return settings.settings(caller.tenantId());
+    }
+
+    @GetMapping("/settings/history")
+    @PreAuthorize("hasAnyRole('FINANCE', 'SUPERVISOR')")
+    public List<PrudentialSettingsChange> settingsHistory() {
+        return settings.history(caller.tenantId());
     }
 
     @PutMapping(path = "/settings", consumes = "application/json")
