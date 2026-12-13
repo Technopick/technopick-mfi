@@ -6067,11 +6067,15 @@ export interface components {
             reason: string;
         };
         ExitSettingsRequest: {
+            exitFee?: string;
+            exitFeeIncomeAccount?: string;
             /** Format: int32 */
             noticeDays: number;
             refundsPayableAccount: string;
         };
         ExitSettingsView: {
+            exitFee?: string;
+            exitFeeIncomeAccount?: string;
             /** Format: int32 */
             noticeDays?: number;
             refundsPayableAccount?: string;
@@ -6093,6 +6097,7 @@ export interface components {
             earliestExitDate?: string;
             /** Format: uuid */
             entryId?: string;
+            exitFee?: string;
             /** Format: uuid */
             exitId?: string;
             memberName?: string;
@@ -6766,6 +6771,7 @@ export interface components {
             accounts?: components["schemas"]["ExitAccountView"][];
             blockers?: string[];
             customerNumber?: string;
+            exitFeeToday?: string;
             memberName?: string;
             memberStatus?: string;
             openExit?: components["schemas"]["ExitView"];

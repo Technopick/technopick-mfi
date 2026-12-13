@@ -2713,4 +2713,28 @@ describe("screens", () => {
     expect((await screen.findByRole("status")).textContent).toContain("The reversal due 2026-12-01 is cancelled");
     expect(await screen.findByText(/approved by user:sup-1/)).toBeTruthy();
   });
+
+  it("lets finance set an exit fee with its income account and shows it on refunds", async () => {
+    const X = "/api/v1/member-exits";
+    const { api, calls } = fakeApi({
+      [`GET ${X}/settings`]: () => ({ noticeDays: 60, refundsPayableAccount: "2450-MEMBER-REFUNDS", exitFee: "0.00",
+        updatedBy: "user:fin-2", updatedAt: "2026-11-01T08:00:00Z" }),
+      [`GET ${X}`]: () => [{ exitId: "1", customerNumber: "CU26-0000001", memberName: "Member", reason: "Relocating abroad",
+        earliestExitDate: "2026-11-30", status: "APPROVED", requestedBy: "user:lo-1", decidedBy: "user:bm-1", refundTotal: "19505.59",
+        exitFee: "500.00", blockers: [], accounts: [], payment: null }],
+      [`PUT ${X}/settings`]: () => ({ noticeDays: 60, refundsPayableAccount: "2450-MEMBER-REFUNDS", exitFee: "500.00",
+        exitFeeIncomeAccount: "4300-EXIT-FEES" }),
+    });
+    renderAt("/member-exits", session("fin-1", "FINANCE"), api);
+    expect(await screen.findByText("exit fee 500.00")).toBeTruthy();
+    const fee = screen.getByLabelText("Exit fee (0 for none)");
+    await userEvent.clear(fee);
+    await userEvent.type(fee, "500");
+    expect(screen.getByText("An exit fee needs its income account.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Save exit settings" }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText("Exit fee income account"), "4300-EXIT-FEES");
+    await userEvent.click(screen.getByRole("button", { name: "Save exit settings" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ noticeDays: 60,
+      refundsPayableAccount: "2450-MEMBER-REFUNDS", exitFee: "500", exitFeeIncomeAccount: "4300-EXIT-FEES" }));
+  });
 });

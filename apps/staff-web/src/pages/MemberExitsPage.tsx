@@ -149,7 +149,8 @@ function ExitsSection({ isFinance, canSettleRefunds }: { isFinance: boolean; can
                 <td><Status value={e.status} />{e.decidedBy && <div className="muted small">{e.decidedBy}</div>}
                   {owed && <div className="muted small">{paid ? `Refund paid (${METHOD[e.payment?.method ?? ""]}, ${e.payment?.reference})`
                     : e.payment?.status === "REQUESTED" ? "Refund payment waiting for approval" : "Refund not yet paid"}</div>}</td>
-                <td className="num">{e.refundTotal ? formatAmount(e.refundTotal) : ""}</td>
+                <td className="num">{e.refundTotal ? formatAmount(e.refundTotal) : ""}
+                  {Number(e.exitFee ?? 0) > 0 && <div className="small muted">exit fee {formatAmount(e.exitFee)}</div>}</td>
                 <td>{e.requestedBy}<div className="muted small">{when(e.requestedAt)}</div></td>
                 <td>
                   {e.status === "REQUESTED" && <ExitActions exit={e} onDone={reload} />}
@@ -170,9 +171,14 @@ function SettingsForm({ settings, onSaved }: { settings: Settings | null; onSave
   const action = useAction();
   const [notice, setNotice] = useState(String(settings?.noticeDays ?? 60));
   const [account, setAccount] = useState(settings?.refundsPayableAccount ?? "");
+  const [fee, setFee] = useState(settings?.exitFee ?? "0.00");
+  const [feeAccount, setFeeAccount] = useState(settings?.exitFeeIncomeAccount ?? "");
+  const feeOk = /^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(fee.trim()) && Number(fee) <= 100000;
+  const needsAccount = Number(fee) > 0 && !feeAccount.trim();
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (await action.run(() => api.put<Settings>(`${BASE}/settings`, { noticeDays: Number(notice), refundsPayableAccount: account.trim() }))) onSaved();
+    if (await action.run(() => api.put<Settings>(`${BASE}/settings`, { noticeDays: Number(notice), refundsPayableAccount: account.trim(),
+      exitFee: fee.trim(), exitFeeIncomeAccount: feeAccount.trim() || undefined }))) onSaved();
   }
   return (
     <Section title="Exit settings">
@@ -180,9 +186,13 @@ function SettingsForm({ settings, onSaved }: { settings: Settings | null; onSave
         <ProblemBox problem={action.error} />
         <label>Notice period (days)<input type="number" min={0} max={365} value={notice} required onChange={(e) => setNotice(e.target.value)} /></label>
         <label>Member refunds payable (liability)<input value={account} required onChange={(e) => setAccount(e.target.value)} /></label>
-        <div className="actions"><button type="submit" disabled={action.busy}>Save exit settings</button></div>
+        <label>Exit fee (0 for none)<input value={fee} inputMode="decimal" onChange={(e) => setFee(e.target.value)} /></label>
+        <label>Exit fee income account<input value={feeAccount} onChange={(e) => setFeeAccount(e.target.value)} /></label>
+        {needsAccount && <p className="warning small">An exit fee needs its income account.</p>}
+        <div className="actions"><button type="submit" disabled={action.busy || !feeOk || needsAccount}>Save exit settings</button></div>
         {settings?.updatedBy && <p className="muted small">Last changed by {settings.updatedBy} {when(settings.updatedAt)}</p>}
-        <p className="muted small">The notice period is a by-law decision; it applies to requests made from now on.</p>
+        <p className="muted small">The notice period is a by-law decision; it applies to requests made from now on. The exit fee is taken
+          from the refund when the exit is approved, never more than the member has.</p>
       </form>
     </Section>
   );
@@ -229,7 +239,8 @@ export function MemberExitsPage() {
             <dl className="facts">
               <div><dt>Member</dt><dd>{position.customerNumber} - {position.memberName}</dd></div>
               <div><dt>Status</dt><dd><Status value={position.memberStatus} /></dd></div>
-              {current && <div><dt>Refund if leaving today</dt><dd>{formatAmount(position.refundToday)}</dd></div>}
+              {current && <div><dt>Refund if leaving today</dt><dd>{formatAmount(position.refundToday)}
+                {Number(position.exitFeeToday ?? 0) > 0 && <span className="muted"> after the exit fee of {formatAmount(position.exitFeeToday)}</span>}</dd></div>}
             </dl>
             {current && <Blockers items={position.blockers} />}
             {current && !!position.accounts?.length && (

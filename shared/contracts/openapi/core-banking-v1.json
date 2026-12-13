@@ -3631,6 +3631,15 @@
       },
       "ExitSettingsRequest": {
         "properties": {
+          "exitFee": {
+            "pattern": "^[0-9]{1,6}(\\.[0-9]{1,2})?$",
+            "type": "string"
+          },
+          "exitFeeIncomeAccount": {
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          },
           "noticeDays": {
             "format": "int32",
             "maximum": 365,
@@ -3651,6 +3660,12 @@
       },
       "ExitSettingsView": {
         "properties": {
+          "exitFee": {
+            "type": "string"
+          },
+          "exitFeeIncomeAccount": {
+            "type": "string"
+          },
           "noticeDays": {
             "format": "int32",
             "type": "integer"
@@ -3705,6 +3720,9 @@
           },
           "entryId": {
             "format": "uuid",
+            "type": "string"
+          },
+          "exitFee": {
             "type": "string"
           },
           "exitId": {
@@ -5762,6 +5780,9 @@
             "type": "array"
           },
           "customerNumber": {
+            "type": "string"
+          },
+          "exitFeeToday": {
             "type": "string"
           },
           "memberName": {
