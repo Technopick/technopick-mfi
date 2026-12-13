@@ -824,6 +824,68 @@
         },
         "type": "object"
       },
+      "BranchBankAccountRequest": {
+        "properties": {
+          "bankAccount": {
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "BranchBankAccountView": {
+        "properties": {
+          "bankAccount": {
+            "type": "string"
+          },
+          "branchCode": {
+            "type": "string"
+          },
+          "branchName": {
+            "type": "string"
+          },
+          "cashOrderBank": {
+            "type": "string"
+          },
+          "closureBank": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "BranchBankChange": {
+        "properties": {
+          "branchCode": {
+            "type": "string"
+          },
+          "changeNo": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "changedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "changedBy": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "BranchPar": {
         "properties": {
           "atRisk1": {
@@ -19728,6 +19790,92 @@
         },
         "tags": [
           "savings-account-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/branch-bank-accounts": {
+      "get": {
+        "operationId": "BranchBank_branches",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BranchBankAccountView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "branch-bank-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/branch-bank-accounts/history": {
+      "get": {
+        "operationId": "BranchBank_history",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BranchBankChange"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "branch-bank-controller"
+        ]
+      }
+    },
+    "/api/v1/savings/branch-bank-accounts/{branchCode}": {
+      "put": {
+        "operationId": "BranchBank_set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "branchCode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BranchBankAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchBankAccountView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "branch-bank-controller"
         ]
       }
     },

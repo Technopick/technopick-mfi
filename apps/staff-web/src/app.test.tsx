@@ -371,6 +371,38 @@ describe("screens", () => {
     expect(fake.calls.find((c) => c.method === "PUT")?.body).toEqual({ insidersMayGuarantee: true });
   });
 
+  it("lets finance give a branch its own bank account and return it to the institution's", async () => {
+    let own: string | null = null;
+    let changes: unknown[] = [];
+    const row = () => ({ branchCode: "NBO01", branchName: "Nairobi", bankAccount: own, cashOrderBank: own ?? "1020-BANK",
+      closureBank: own ?? "1020-BANK", updatedBy: own ? "user:fin-1" : undefined });
+    const fake = fakeApi({
+      "GET /api/v1/savings/cash-order-settings": () => ({ configured: true, cashInTransitAccount: "1190-CIT", bankAccount: "1020-BANK",
+        maxTransitDays: 2, overdue: 0, inTransit: "0.00" }),
+      "GET /api/v1/savings/cash-orders": () => [],
+      "GET /api/v1/savings/branch-bank-accounts": () => [row()],
+      "GET /api/v1/savings/branch-bank-accounts/history": () => changes,
+      "PUT /api/v1/savings/branch-bank-accounts/NBO01": (body) => {
+        const before = own;
+        own = (body as { bankAccount: string | null }).bankAccount;
+        changes = [{ changeNo: changes.length + 1, branchCode: "NBO01", from: before, to: own, changedBy: "user:fin-1",
+          changedAt: "2026-12-13T08:00:00Z" }, ...changes];
+        return row();
+      },
+    });
+    renderAt("/cash-orders", session("fin-1", "FINANCE"), fake.api);
+    const box = await screen.findByLabelText("Bank account for NBO01");
+    expect(screen.queryByRole("button", { name: "Use the institution's" })).toBeNull();
+    await userEvent.type(box, "1021-BANK-NBO01");
+    await userEvent.click(screen.getByRole("button", { name: "Use this account" }));
+    expect(await screen.findByText("Branch NBO01 now uses 1021-BANK-NBO01 for cash orders and closure bank payouts.")).toBeTruthy();
+    expect(fake.calls.find((c) => c.method === "PUT")?.body).toEqual({ bankAccount: "1021-BANK-NBO01" });
+    expect(await screen.findByText(/NBO01 from the institution's to 1021-BANK-NBO01 by user:fin-1/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Use the institution's" }));
+    expect(await screen.findByText("Branch NBO01 now uses the institution's bank accounts.")).toBeTruthy();
+    expect(fake.calls.filter((c) => c.method === "PUT")[1]?.body).toEqual({ bankAccount: null });
+  });
+
   it("lets a supervisor add a public holiday and close Sundays", async () => {
     let holidays: Record<string, unknown>[] = [];
     let sunday = false;
@@ -900,6 +932,8 @@ describe("screens", () => {
       vaultCash: "80000.00" };
     const bm = fakeApi({
       "GET /api/v1/savings/cash-order-settings": () => settingsSet,
+      "GET /api/v1/savings/branch-bank-accounts": () => [],
+      "GET /api/v1/savings/branch-bank-accounts/history": () => [],
       "GET /api/v1/savings/cash-orders": () => [],
       "POST /api/v1/savings/cash-orders": () => order,
     });
@@ -915,6 +949,8 @@ describe("screens", () => {
     cleanup();
     const ops = fakeApi({
       "GET /api/v1/savings/cash-order-settings": () => settingsSet,
+      "GET /api/v1/savings/branch-bank-accounts": () => [],
+      "GET /api/v1/savings/branch-bank-accounts/history": () => [],
       "GET /api/v1/savings/cash-orders": () => [order, { ...order, orderId: "o-2", direction: "FROM_BANK", status: "DISPATCHED",
         dispatchedBy: "user:ops-1", dispatchDate: "2026-11-29", dispatchReference: "WDL-777" }],
       "POST /api/v1/savings/cash-orders/o-1/approve": () => ({ ...order, status: "APPROVED", decidedBy: "user:ops-1" }),
@@ -927,6 +963,8 @@ describe("screens", () => {
     cleanup();
     const fin = fakeApi({
       "GET /api/v1/savings/cash-order-settings": () => ({ configured: false, inTransit: "0.00" }),
+      "GET /api/v1/savings/branch-bank-accounts": () => [],
+      "GET /api/v1/savings/branch-bank-accounts/history": () => [],
       "GET /api/v1/savings/cash-orders": () => [],
       "PUT /api/v1/savings/cash-order-settings": () => settingsSet,
     });
@@ -948,6 +986,8 @@ describe("screens", () => {
     const { api, calls } = fakeApi({
       "GET /api/v1/savings/cash-order-settings": () => ({ cashInTransitAccount: "1190-CASH-IN-TRANSIT", bankAccount: "1050-BANK",
         configured: true, inTransit: "2000.00", maxTransitDays: 1, overdue: 1 }),
+      "GET /api/v1/savings/branch-bank-accounts": () => [],
+      "GET /api/v1/savings/branch-bank-accounts/history": () => [],
       "GET /api/v1/savings/cash-orders": () => [inTransit],
       "POST /api/v1/savings/cash-orders/o-9/receive": () => ({ ...inTransit, status: "RECEIVED", receivedBy: "user:fin-1",
         receiveReference: "SLIP-5678", receivedAmount: "1950.00", differenceReason: "Bank counted one KES 50 note short" }),

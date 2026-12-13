@@ -47,7 +47,7 @@ public class BranchBankController {
     }
 
     @GetMapping("/branch-bank-accounts/history")
-    @PreAuthorize("hasAnyRole('FINANCE', 'OPERATIONS', 'SUPERVISOR')")
+    @PreAuthorize("hasAnyRole('FINANCE', 'OPERATIONS', 'SUPERVISOR', 'BRANCH_MANAGER')")
     public List<BranchBankChange> history() {
         return service.history(caller.tenantId());
     }

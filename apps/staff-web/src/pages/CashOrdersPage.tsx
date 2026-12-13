@@ -8,6 +8,8 @@ import { useAction, useLoad } from "../hooks";
 
 type Order = Schemas["CashOrderView"];
 type Settings = Schemas["CashOrderSettingsView"];
+type BranchBank = Schemas["BranchBankAccountView"];
+type BranchBankChange = Schemas["BranchBankChange"];
 const BASE = "/api/v1/savings";
 const DIRECTION: Record<string, string> = { TO_BANK: "Bank the vault's cash", FROM_BANK: "Cash for the branch vault" };
 
@@ -223,6 +225,75 @@ export function CashOrdersPage() {
       <Section title="History">
         {!closed.length ? <Empty>No finished cash orders.</Empty> : table(closed, false)}
       </Section>
+      <BranchBankSection isFinance={isFinance} />
     </>
+  );
+}
+
+/**
+ * A bank account per branch (ADR-0078): cash orders and closure bank payouts asked for at a branch with its own account
+ * use it; other branches use the institution's accounts. Finance sets it; every change is kept.
+ */
+function BranchBankSection({ isFinance }: { isFinance: boolean }) {
+  const api = useApi();
+  const branches = useLoad<BranchBank[]>(`${BASE}/branch-bank-accounts`);
+  const history = useLoad<BranchBankChange[]>(`${BASE}/branch-bank-accounts/history`);
+  const action = useAction();
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function save(branch: string, account: string | null) {
+    const r = await action.run(() => api.put<BranchBank>(`${BASE}/branch-bank-accounts/${branch}`, { bankAccount: account }));
+    if (r) {
+      setNotice(account ? `Branch ${branch} now uses ${account} for cash orders and closure bank payouts.`
+        : `Branch ${branch} now uses the institution's bank accounts.`);
+      setDrafts({ ...drafts, [branch]: "" });
+      branches.reload();
+      history.reload();
+    }
+  }
+
+  return (
+    <Section title="Bank account per branch">
+      <p className="muted">A branch with its own bank account uses it for cash orders and closure bank payouts asked for from now
+        on; orders and closures already asked for keep their account. Other branches use the institution&apos;s accounts.</p>
+      <ProblemBox problem={action.error ?? branches.error ?? history.error} />
+      {notice && <p className="ok" role="status">{notice}</p>}
+      {branches.loading && !branches.data ? <Loading /> : !branches.data?.length ? <Empty>No branches.</Empty> : (
+        <table>
+          <thead><tr><th>Branch</th><th>Own bank account</th><th>Cash orders use</th><th>Closure bank payouts use</th><th /></tr></thead>
+          <tbody>{branches.data.map((b) => {
+            const code = b.branchCode ?? "";
+            const draft = (drafts[code] ?? "").trim();
+            return (
+              <tr key={code}>
+                <td>{code} {b.branchName}</td>
+                <td>{b.bankAccount ?? "none"}{b.updatedBy && <div className="small muted">{b.updatedBy}, {when(b.updatedAt)}</div>}</td>
+                <td>{b.cashOrderBank ?? "not set"}</td>
+                <td>{b.closureBank ?? "not set"}</td>
+                <td>{isFinance && (
+                  <span className="row-actions">
+                    <input aria-label={`Bank account for ${code}`} placeholder="ledger account" value={drafts[code] ?? ""}
+                      onChange={(e) => setDrafts({ ...drafts, [code]: e.target.value })} maxLength={40} />
+                    <button type="button" disabled={action.busy || !draft} onClick={() => void save(code, draft)}>Use this account</button>
+                    {b.bankAccount && <button type="button" className="secondary" disabled={action.busy}
+                      onClick={() => void save(code, null)}>Use the institution&apos;s</button>}
+                  </span>
+                )}</td>
+              </tr>
+            );
+          })}</tbody>
+        </table>
+      )}
+      {!!history.data?.length && (
+        <>
+          <h3>Changes</h3>
+          <ul className="plain">{history.data.map((h) => (
+            <li key={h.changeNo} className="small">{when(h.changedAt)}: {h.branchCode} from {h.from ?? "the institution's"} to{" "}
+              {h.to ?? "the institution's"} by {h.changedBy}</li>
+          ))}</ul>
+        </>
+      )}
+    </Section>
   );
 }
