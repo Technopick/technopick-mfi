@@ -24,6 +24,7 @@ export const NAV: { to: string; label: string; roles: string[] }[] = [
   { to: "/write-offs", label: "Write-offs", roles: ["BRANCH_MANAGER", "OPERATIONS", "SUPERVISOR"] },
   { to: "/credit-refunds", label: "Credit refunds", roles: ["BRANCH_MANAGER", "OPERATIONS", "SUPERVISOR", "FINANCE"] },
   { to: "/pin-requests", label: "PIN requests", roles: ["BRANCH_MANAGER", "SUPERVISOR"] },
+  { to: "/sim-swap", label: "SIM-swap checks", roles: ["BRANCH_MANAGER", "SUPERVISOR", "OPERATIONS"] },
   { to: "/reschedules", label: "Reschedules", roles: ["BRANCH_MANAGER", "SUPERVISOR", "FINANCE"] },
   { to: "/sms", label: "SMS", roles: ["OPERATIONS", "SUPERVISOR"] },
   { to: "/ledger", label: "General ledger", roles: ["FINANCE", "SUPERVISOR", "OPERATIONS"] },

@@ -1028,6 +1028,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integration/sim-swap-checks/due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SimSwapGateway_due"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integration/sim-swap-checks/{checkId}/failure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SimSwapGateway_failure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integration/sim-swap-checks/{checkId}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SimSwapGateway_result"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lending/applications": {
         parameters: {
             query?: never;
@@ -4644,6 +4692,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sim-swap/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SimSwap_checks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sim-swap/checks/{checkId}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SimSwap_block"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sim-swap/checks/{checkId}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SimSwap_release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sim-swap/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SimSwap_settings"];
+        put: operations["SimSwap_saveSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5561,6 +5673,13 @@ export interface components {
             taxTotal?: string;
             toPayableTotal?: string;
             toSavingsTotal?: string;
+        };
+        DueSimSwapCheck: {
+            /** Format: uuid */
+            checkId?: string;
+            msisdn?: string;
+            /** Format: uuid */
+            tenantId?: string;
         };
         EarlyWithdrawalDecision: {
             reason?: string;
@@ -7490,6 +7609,70 @@ export interface components {
             name?: string;
             /** Format: int64 */
             shares?: number;
+        };
+        SimSwapAnswer: {
+            lastSwapAt?: string;
+            provider: string;
+            /** Format: uuid */
+            tenantId: string;
+        };
+        SimSwapCheckView: {
+            /** Format: int32 */
+            attempts?: number;
+            /** Format: uuid */
+            checkId?: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            decidedBy?: string;
+            decisionReason?: string;
+            /** Format: int32 */
+            holdDays?: number;
+            holdReason?: string;
+            lastFailure?: string;
+            /** Format: date-time */
+            lastSwapAt?: string;
+            phone?: string;
+            provider?: string;
+            purpose?: string;
+            reference?: string;
+            /** Format: date-time */
+            requestedAt?: string;
+            requestedBy?: string;
+            /** Format: date-time */
+            resultAt?: string;
+            status?: string;
+            /** Format: uuid */
+            subjectId?: string;
+        };
+        SimSwapDecision: {
+            reason: string;
+        };
+        SimSwapDueRequest: {
+            /** Format: int32 */
+            limit?: number;
+        };
+        SimSwapFailure: {
+            description?: string;
+            /** Format: uuid */
+            tenantId: string;
+        };
+        SimSwapSettings: {
+            defaults?: boolean;
+            enabled?: boolean;
+            /** Format: int64 */
+            held?: number;
+            /** Format: int32 */
+            holdDays?: number;
+            /** Format: int64 */
+            pending?: number;
+            /** Format: date-time */
+            setAt?: string;
+            setBy?: string;
+        };
+        SimSwapSettingsRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            holdDays: number;
         };
         SmsBulkResend: {
             messageIds: string[];
@@ -9942,6 +10125,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FixedDepositProductView"];
+                };
+            };
+        };
+    };
+    SimSwapGateway_due: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimSwapDueRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueSimSwapCheck"][];
+                };
+            };
+        };
+    };
+    SimSwapGateway_failure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimSwapFailure"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimSwapCheckView"];
+                };
+            };
+        };
+    };
+    SimSwapGateway_result: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimSwapAnswer"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimSwapCheckView"];
                 };
             };
         };
@@ -16160,6 +16419,124 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShareTransferView"];
+                };
+            };
+        };
+    };
+    SimSwap_checks: {
+        parameters: {
+            query?: {
+                all?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimSwapCheckView"][];
+                };
+            };
+        };
+    };
+    SimSwap_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimSwapDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimSwapCheckView"];
+                };
+            };
+        };
+    };
+    SimSwap_release: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimSwapDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimSwapCheckView"];
+                };
+            };
+        };
+    };
+    SimSwap_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimSwapSettings"];
+                };
+            };
+        };
+    };
+    SimSwap_saveSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimSwapSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimSwapSettings"];
                 };
             };
         };

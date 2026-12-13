@@ -2582,4 +2582,53 @@ describe("screens", () => {
     expect(((await screen.findByLabelText("App: payments a member may start a day")) as HTMLInputElement).disabled).toBe(true);
     expect(screen.queryByRole("button", { name: "Save limits" })).toBeNull();
   });
+
+  it("lets a supervisor switch SIM-swap checks on and release a held payout, but not one they approved", async () => {
+    const held = (id: string, ref: string, by: string, purpose = "B2C_PAYOUT") => ({ checkId: id, purpose, subjectId: "x", reference: ref,
+      phone: "2547*****678", status: "HELD", holdReason: "RECENT_SWAP", holdDays: 7, attempts: 0, provider: "TEST-ONLY simulator",
+      lastSwapAt: "2026-12-11T09:00:00Z", requestedBy: by, requestedAt: "2026-12-13T08:00:00Z", resultAt: "2026-12-13T08:00:05Z" });
+    const { api, calls } = fakeApi({
+      "GET /api/v1/sim-swap/settings": () => ({ enabled: false, holdDays: 7, defaults: true, pending: 0, held: 2 }),
+      "PUT /api/v1/sim-swap/settings": () => ({ enabled: true, holdDays: 14, defaults: false, setBy: "user:sup-1",
+        setAt: "2026-12-13T09:00:00Z", pending: 0, held: 2 }),
+      "GET /api/v1/sim-swap/checks": () => [held("c-1", "LN-S00001", "user:manager-1"), held("c-2", "CU26-0000002", "user:sup-1", "PIN_SETUP")],
+      "POST /api/v1/sim-swap/checks/c-1/release": () => ({ ...held("c-1", "LN-S00001", "user:manager-1"), status: "RELEASED" }),
+    });
+    renderAt("/sim-swap", session("sup-1", "SUPERVISOR"), api);
+    expect((await screen.findByRole("alert")).textContent).toContain("2 payout(s) or PIN setup(s) are held");
+    expect(screen.getByText(/Off: payouts and PIN setups go ahead without a check/)).toBeTruthy();
+    expect(screen.getByText("Your own request - a colleague must decide.")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Release" })).toHaveLength(1);
+
+    await userEvent.click(screen.getByLabelText("Check SIM swaps"));
+    await userEvent.clear(screen.getByLabelText("Hold period (days)"));
+    await userEvent.type(screen.getByLabelText("Hold period (days)"), "14");
+    await userEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    expect((await screen.findByRole("status")).textContent).toContain("a SIM changed within 14 days holds the action");
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ enabled: true, holdDays: 14 });
+
+    const release = screen.getByRole("button", { name: "Release" }) as HTMLButtonElement;
+    expect(release.disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText("How it was verified, LN-S00001"), "Borrower came in with ID and the new SIM");
+    await userEvent.click(release);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain(
+      "M-Pesa payout for loan LN-S00001 released: the payment is sent."));
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ reason: "Borrower came in with ID and the new SIM" });
+  });
+
+  it("shows SIM-swap checks to operations without the settings form", async () => {
+    const { api } = fakeApi({
+      "GET /api/v1/sim-swap/settings": () => ({ enabled: true, holdDays: 7, defaults: false, setBy: "user:sup-1",
+        setAt: "2026-12-13T09:00:00Z", pending: 1, held: 0 }),
+      "GET /api/v1/sim-swap/checks": () => [{ checkId: "c-3", purpose: "PIN_SETUP", subjectId: "x", reference: "CU26-0000003",
+        phone: "2547*****001", status: "PENDING", holdDays: 7, attempts: 1, lastFailure: "TEST-ONLY timeout",
+        requestedBy: "user:sup-1", requestedAt: "2026-12-13T08:00:00Z" }],
+    });
+    renderAt("/sim-swap", session("ops-1", "OPERATIONS"), api);
+    expect(await screen.findByText("PIN setup for member CU26-0000003")).toBeTruthy();
+    expect(screen.getByText(/1 failed attempt\(s\): TEST-ONLY timeout/)).toBeTruthy();
+    expect(screen.getByText(/1 check\(s\) waiting for the provider/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save settings" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Release" })).toBeNull();
+  });
 });

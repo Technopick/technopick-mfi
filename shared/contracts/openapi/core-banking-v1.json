@@ -2855,6 +2855,22 @@
         },
         "type": "object"
       },
+      "DueSimSwapCheck": {
+        "properties": {
+          "checkId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "msisdn": {
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "EarlyWithdrawalDecision": {
         "properties": {
           "reason": {
@@ -8554,6 +8570,183 @@
         },
         "type": "object"
       },
+      "SimSwapAnswer": {
+        "properties": {
+          "lastSwapAt": {
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          },
+          "provider": {
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "tenantId"
+        ],
+        "type": "object"
+      },
+      "SimSwapCheckView": {
+        "properties": {
+          "attempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "checkId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "decidedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "decisionReason": {
+            "type": "string"
+          },
+          "holdDays": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "holdReason": {
+            "type": "string"
+          },
+          "lastFailure": {
+            "type": "string"
+          },
+          "lastSwapAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "resultAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subjectId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SimSwapDecision": {
+        "properties": {
+          "reason": {
+            "maxLength": 300,
+            "minLength": 10,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "SimSwapDueRequest": {
+        "properties": {
+          "limit": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "SimSwapFailure": {
+        "properties": {
+          "description": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId"
+        ],
+        "type": "object"
+      },
+      "SimSwapSettings": {
+        "properties": {
+          "defaults": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "held": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "holdDays": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pending": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "setAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "setBy": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SimSwapSettingsRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "holdDays": {
+            "format": "int32",
+            "maximum": 90,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "holdDays"
+        ],
+        "type": "object"
+      },
       "SmsBulkResend": {
         "properties": {
           "messageIds": {
@@ -13283,6 +13476,121 @@
         },
         "tags": [
           "fixed-deposit-controller"
+        ]
+      }
+    },
+    "/api/v1/integration/sim-swap-checks/due": {
+      "post": {
+        "operationId": "SimSwapGateway_due",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimSwapDueRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DueSimSwapCheck"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "sim-swap-gateway-controller"
+        ]
+      }
+    },
+    "/api/v1/integration/sim-swap-checks/{checkId}/failure": {
+      "post": {
+        "operationId": "SimSwapGateway_failure",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "checkId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimSwapFailure"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimSwapCheckView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "sim-swap-gateway-controller"
+        ]
+      }
+    },
+    "/api/v1/integration/sim-swap-checks/{checkId}/result": {
+      "post": {
+        "operationId": "SimSwapGateway_result",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "checkId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimSwapAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimSwapCheckView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "sim-swap-gateway-controller"
         ]
       }
     },
@@ -22059,6 +22367,170 @@
         },
         "tags": [
           "share-controller"
+        ]
+      }
+    },
+    "/api/v1/sim-swap/checks": {
+      "get": {
+        "operationId": "SimSwap_checks",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "all",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SimSwapCheckView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "sim-swap-controller"
+        ]
+      }
+    },
+    "/api/v1/sim-swap/checks/{checkId}/block": {
+      "post": {
+        "operationId": "SimSwap_block",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "checkId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimSwapDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimSwapCheckView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "sim-swap-controller"
+        ]
+      }
+    },
+    "/api/v1/sim-swap/checks/{checkId}/release": {
+      "post": {
+        "operationId": "SimSwap_release",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "checkId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimSwapDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimSwapCheckView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "sim-swap-controller"
+        ]
+      }
+    },
+    "/api/v1/sim-swap/settings": {
+      "get": {
+        "operationId": "SimSwap_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimSwapSettings"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "sim-swap-controller"
+        ]
+      },
+      "put": {
+        "operationId": "SimSwap_saveSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimSwapSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimSwapSettings"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "sim-swap-controller"
         ]
       }
     }

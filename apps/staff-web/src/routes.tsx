@@ -30,6 +30,7 @@ import { StatementFormsPage, StatementMappingPage } from "./pages/StatementForms
 import { DisclosureRegistersPage } from "./pages/DisclosureRegistersPage";
 import { CreditRefundsPage } from "./pages/SettlementPages";
 import { PinRequestsPage } from "./pages/MemberPinPages";
+import { SimSwapPage } from "./pages/SimSwapPage";
 import { SmsPage } from "./pages/SmsPages";
 import { ProvisioningPage } from "./pages/ProvisioningPage";
 import { YearEndPage } from "./pages/YearEndPage";
@@ -93,6 +94,7 @@ export const routes: RouteObject[] = [
       { path: "write-offs", element: <WriteOffsPage /> },
       { path: "credit-refunds", element: <CreditRefundsPage /> },
       { path: "pin-requests", element: <PinRequestsPage /> },
+      { path: "sim-swap", element: <SimSwapPage /> },
       { path: "sms", element: <SmsPage /> },
       { path: "provisioning", element: <ProvisioningPage /> },
       { path: "reschedules", element: <ReschedulesPage /> },
