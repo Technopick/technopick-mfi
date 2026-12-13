@@ -58,12 +58,15 @@ public class StatementFormService {
     private final TenantSession session;
     private final PrudentialReturnService prudential;
     private final DepositReturnService deposits;
+    private final DisclosureRegisterService registers;
 
-    public StatementFormService(JdbcClient jdbc, TenantSession session, PrudentialReturnService prudential, DepositReturnService deposits) {
+    public StatementFormService(JdbcClient jdbc, TenantSession session, PrudentialReturnService prudential, DepositReturnService deposits,
+                                DisclosureRegisterService registers) {
         this.jdbc = jdbc;
         this.session = session;
         this.prudential = prudential;
         this.deposits = deposits;
+        this.registers = registers;
     }
 
     // ------------------------------------------------------------------ Form 6
@@ -202,14 +205,21 @@ public class StatementFormService {
         for (int i = 0; i < nplLines.length; i++) {
             rows.add(row(nplLines[i][0], nplLines[i][1], i == 2 || i == 4 ? "TOTAL" : "LINE", 1, new BigDecimal[] {nc[i], nq[i]}, List.of()));
         }
+        // parts 2 and 3 from the insider and off-balance-sheet registers (ADR-0076)
+        BigDecimal[] ic = registers.insiderLoans(tenantId, d);
+        BigDecimal[] iq = registers.insiderLoans(tenantId, p);
         rows.add(heading("2 Insider loans and advances"));
-        rows.add(notRecorded("2.1", "Directors"));
-        rows.add(notRecorded("2.2", "Employees"));
-        rows.add(notRecorded("2.3", "Total insider loans, advances and other facilities"));
+        rows.add(row("2.1", "Directors", "LINE", 1, new BigDecimal[] {ic[0], iq[0]}, List.of()));
+        rows.add(row("2.2", "Employees", "LINE", 1, new BigDecimal[] {ic[1], iq[1]}, List.of()));
+        rows.add(row("2.3", "Total insider loans, advances and other facilities", "TOTAL", 1,
+                new BigDecimal[] {ic[0].add(ic[1]), iq[0].add(iq[1])}, List.of()));
+        String ccy = currency();
+        BigDecimal[] oc = registers.offBalance(tenantId, d, ccy);
+        BigDecimal[] oq = registers.offBalance(tenantId, p, ccy);
         rows.add(heading("3 Off-balance sheet items"));
-        rows.add(notRecorded("3.1", "Guarantees and commitments"));
-        rows.add(notRecorded("3.2", "Other contingent liabilities"));
-        rows.add(notRecorded("3.3", "Total contingent liabilities"));
+        rows.add(row("3.1", "Guarantees and commitments", "LINE", 1, new BigDecimal[] {oc[0], oq[0]}, List.of()));
+        rows.add(row("3.2", "Other contingent liabilities", "LINE", 1, new BigDecimal[] {oc[1], oq[1]}, List.of()));
+        rows.add(row("3.3", "Total contingent liabilities", "TOTAL", 1, new BigDecimal[] {oc[0].add(oc[1]), oq[0].add(oq[1])}, List.of()));
         rows.add(heading("4 Capital strength"));
         rows.add(row("4.1", "Core capital", "LINE", 1, new BigDecimal[] {dec(c.capital().coreCapital()), dec(q.capital().coreCapital())}, List.of()));
         rows.add(row("4.2", "Institutional capital", "LINE", 1,
@@ -227,11 +237,21 @@ public class StatementFormService {
         rows.add(pctRow("6.4", "Financial investments/total assets", investToAssets));
         rows.add(new FormRow("6.5", "Minimum statutory ratio", "LINE", 1, null, null, null, null, List.of()));
         rows.add(new FormRow("6.6", "Excess/(deficiency)", "LINE", 1, null, null, null, null, List.of()));
-        List<String> notes = new ArrayList<>(List.of(
-            "Insider loans (directors and employees) and off-balance sheet items are not recorded in the system yet: fill them in from the "
-                + "institution's registers before submitting.",
-            "Ratios are percentages; 6.5 and 6.6 are blank on the official form."));
-        return new StatementForm("Form 8", "Other disclosures", currency(), d, p, null, null, rows, List.of(), null, notes);
+        List<String> notes = new ArrayList<>();
+        notes.add("Part 2 is the outstanding principal, at each date's end of day, of loans to members confirmed as directors or "
+                + "employees on that date (a member who is both counts as a director); part 3 is the confirmed off-balance-sheet items "
+                + "open on that date (Insiders and contingencies page).");
+        int[] counts = registers.registerCounts();
+        if (counts[0] == 0) {
+            notes.add("No insiders are registered: register the directors and employees before submitting, or part 2 shows no "
+                    + "insider loans.");
+        }
+        if (counts[1] + counts[2] > 0) {
+            notes.add(counts[1] + " insider entr" + (counts[1] == 1 ? "y" : "ies") + " and " + counts[2] + " off-balance-sheet item"
+                    + (counts[2] == 1 ? "" : "s") + " wait for confirmation and are not counted.");
+        }
+        notes.add("Ratios are percentages; 6.5 and 6.6 are blank on the official form.");
+        return new StatementForm("Form 8", "Other disclosures", ccy, d, p, null, null, rows, List.of(), null, notes);
     }
 
     // ------------------------------------------------------------------ mapping
@@ -447,10 +467,6 @@ public class StatementFormService {
 
     private static FormRow heading(String label) {
         return new FormRow("", label, "HEADING", 0, null, null, null, null, List.of());
-    }
-
-    private static FormRow notRecorded(String ref, String label) {
-        return new FormRow(ref, label + " (not recorded in the system)", "LINE", 1, null, null, null, null, List.of());
     }
 
     private static FormRow pctRow(String ref, String label, BigDecimal[] v) {

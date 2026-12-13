@@ -274,11 +274,12 @@ class YearEndCloseIntegrationTest {
         assertEquals(Boolean.TRUE, JsonPath.read(f7, "$.balanced"));
         assertEquals("2026-01-01", JsonPath.read(f7, "$.from"));
 
-        // Form 8: capital and liquidity for both years; insider loans not recorded and said so.
+        // Form 8: capital and liquidity for both years; with no insiders registered, part 2 is 0 and the notes say so.
         String f8 = mvc.perform(get(R + "/forms/other-disclosures?asOf=2026-12-31").with(FIN1)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         assertEquals(1, JsonPath.<List<?>>read(f8, "$.rows[?(@.ref == '4.1')]").size());
-        assertTrue(JsonPath.<List<String>>read(f8, "$.notes").get(0).contains("Insider loans"));
+        assertEquals(List.of("0.00"), JsonPath.<List<String>>read(f8, "$.rows[?(@.ref == '2.3')].current"));
+        assertTrue(JsonPath.<List<String>>read(f8, "$.notes").stream().anyMatch(n -> n.startsWith("No insiders are registered")));
 
         // The pre-closing trial balance shows the year's income and expenses; the ordinary one at 31 Dec does not.
         String closed = mvc.perform(get("/api/v1/accounting/trial-balance?asOf=2026-12-31").with(FIN1)).andExpect(status().isOk())
