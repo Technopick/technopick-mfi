@@ -174,7 +174,9 @@ set +e; MFI_READY_TIMEOUT=60 bash "$B/mfi-release-activate.sh" 1.0.2-ci; rc=$?; 
 echo "== archives that fail checks are refused"
 cp "$WORK/dist/mfi-1.0.1-ci.tar.gz" "$WORK/dist/copy.tar.gz"; cp "$WORK/dist/mfi-1.0.1-ci.tar.gz.sha256" "$WORK/dist/copy.tar.gz.sha256"
 sed -i 's/mfi-1.0.1-ci.tar.gz/copy.tar.gz/' "$WORK/dist/copy.tar.gz.sha256"
-printf 'X' | dd of="$WORK/dist/copy.tar.gz" bs=1 seek=2000 conv=notrunc status=none
+# flip byte 2000 (writing a fixed value would change nothing when the byte already had it)
+byte=$(od -An -tu1 -j2000 -N1 "$WORK/dist/copy.tar.gz" | tr -d ' ')
+printf "\\$(printf '%03o' $((255 - byte)))" | dd of="$WORK/dist/copy.tar.gz" bs=1 seek=2000 conv=notrunc status=none
 out="$(bash "$B/mfi-release-install.sh" "$WORK/dist/copy.tar.gz" 2>&1 || true)"; grep -q "does not match its .sha256" <<<"$out" && ok "damaged archive refused" || bad "damaged archive"
 out="$(bash "$B/mfi-release-install.sh" "$WORK/dist/mfi-1.0.3-ci.tar.gz" 2>&1 || true)"; grep -q "do not match its SHA256SUMS" <<<"$out" && ok "changed file refused" || bad "tampered release"
 out="$(bash "$B/mfi-release-install.sh" "$WORK/dist/mfi-1.0.1-ci.tar.gz" 2>&1 || true)"; grep -q "already installed" <<<"$out" && ok "reinstall over a release refused" || bad "reinstall"

@@ -32,5 +32,7 @@ variant 1.0.3-ci tampered
 
 cp "$out/mfi-1.0.1-ci.tar.gz" "$out/copy.tar.gz"
 sed 's/mfi-1.0.1-ci.tar.gz/copy.tar.gz/' "$out/mfi-1.0.1-ci.tar.gz.sha256" > "$out/copy.tar.gz.sha256"
-printf 'X' | dd of="$out/copy.tar.gz" bs=1 seek=2000 conv=notrunc status=none
+# flip byte 2000 (writing a fixed value would change nothing when the byte already had it)
+byte=$(od -An -tu1 -j2000 -N1 "$out/copy.tar.gz" | tr -d ' ')
+printf "\\$(printf '%03o' $((255 - byte)))" | dd of="$out/copy.tar.gz" bs=1 seek=2000 conv=notrunc status=none
 ls -l "$out"
