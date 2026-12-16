@@ -12,6 +12,7 @@
     "time_zone": "Africa/Nairobi"
   },
   "go_live_date": "2027-01-04",
+  "default_language": "sw",
   "open_months": 3,
   "branches": [
     {

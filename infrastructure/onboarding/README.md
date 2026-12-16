@@ -15,6 +15,7 @@ fictitious Sacco; its rates and limits are placeholders, not advice). Procedure:
 | `tenant.time_zone` | default `Africa/Nairobi` |
 | `tenant.tenant_id` | optional; normally left out so a new id is generated |
 | `go_live_date` | the first business date (`YYYY-MM-DD`) |
+| `default_language` | optional: `en` (English) or `sw` (Swahili), the language for USSD screens and SMS for members who have not chosen their own (ADR-0087, ADR-0088); English when left out, which is warned about. A supervisor can change it later on the SMS to members page |
 | `open_months` | accounting months opened from the go-live month (1-24); later months are opened in the app |
 | `branches[]` | `code` (2-16 capitals/digits), `name` |
 | `chart_of_accounts[]` | `code`, `name`, `class` (`ASSET`, `LIABILITY`, `EQUITY`, `INCOME`, `EXPENSE`), `subledger: true` only for savings control accounts |

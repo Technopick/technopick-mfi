@@ -104,12 +104,14 @@ DECLARE
     'holiday 2027-01-04: must be after the go-live date',
     'holiday 2027-05-01 appears 2 times',
     'holiday 2027-07-07: needs a name',
-    'vault NKR01: max_cash must be an amount above zero'];
+    'vault NKR01: max_cash must be an amount above zero',
+    'default_language: must be "en" (English) or "sw" (Swahili)'];
   e text;
 BEGIN
   x := jsonb_set(x, '{tills,0,max_cash}', '-5');
   x := jsonb_set(x, '{branch_cash,1,max_cash}', '0');
   x := jsonb_set(x, '{calendar,sunday_closed}', '"yes"');
+  x := jsonb_set(x, '{default_language}', '"fr"');
   x := jsonb_set(x, '{calendar,holidays}', (x#>'{calendar,holidays}') || '[{"date":"2027-01-04","name":"Go-live day"},
        {"date":"2027-05-01","name":"Labour Day again"},{"date":"2027-07-07","name":"x"}]'::jsonb);
   SELECT string_agg(item || ': ' || message, E'\n') INTO msgs FROM onboarding.validate(x) WHERE severity = 'ERROR';
@@ -122,13 +124,14 @@ BEGIN
   x := x #- '{tills,1,max_cash}';
   x := x #- '{calendar}';
   x := x #- '{branch_cash,0,max_cash}';
+  x := x #- '{default_language}';
   IF (SELECT count(*) FROM onboarding.validate(x) WHERE severity = 'WARNING'
          AND (message LIKE 'till NKR01-T1 has no max_cash%' OR message LIKE 'no public holidays entered%'
-              OR message LIKE 'vault HQ01 has no max_cash%')) <> 3 THEN
+              OR message LIKE 'vault HQ01 has no max_cash%' OR message LIKE 'not given: members without a language%')) <> 4 THEN
     RAISE EXCEPTION 'TEST FAILED OB7 warnings: %', (SELECT string_agg(message, '; ') FROM onboarding.validate(x) WHERE severity = 'WARNING');
   END IF;
 END $$;
-\echo PASS OB7 till and vault limits and holidays are checked with the rest of the file; missing ones are warned about
+\echo PASS OB7 till and vault limits, holidays and the default language are checked with the rest of the file; missing ones are warned about
 
 -- ---------- OB5 apply: the tenant, its books and its record; never twice ----------
 DO $$
@@ -156,7 +159,10 @@ BEGIN
      OR (s#>>'{created,till_limits}')::int <> 2 OR (s#>>'{created,holidays}')::int <> 6
      OR (s#>>'{created,vault_limits}')::int <> 2
      OR (SELECT max_cash FROM savings.vault_limit WHERE tenant_id = t AND branch_code = 'HQ01') <> 3000000
-     OR (SELECT count(*) FROM savings.vault_limit WHERE tenant_id = t AND updated_by = 'onboarding:Finance manager (TEST)') <> 2 THEN
+     OR (SELECT count(*) FROM savings.vault_limit WHERE tenant_id = t AND updated_by = 'onboarding:Finance manager (TEST)') <> 2
+     OR (SELECT default_language FROM notify.language_settings WHERE tenant_id = t
+          AND updated_by = 'onboarding:Finance manager (TEST)') IS DISTINCT FROM 'sw'
+     OR s#>>'{created,default_language}' IS DISTINCT FROM 'sw' THEN
     RAISE EXCEPTION 'TEST FAILED OB5 created %', s;
   END IF;
   BEGIN
@@ -175,7 +181,7 @@ BEGIN
     RAISE EXCEPTION 'TEST FAILED OB5 the session is left bound to %', current_setting('app.tenant_id', true);
   END IF;
 END $$;
-\echo PASS OB5 apply creates the tenant, books, periods, approved products, till limits, holidays and a run record; never twice; record immutable
+\echo PASS OB5 apply creates the tenant, books, periods, approved products, till limits, holidays, the default language and a run record; never twice; record immutable
 
 -- ---------- OB6 the new tenant is isolated, and the application cannot onboard ----------
 -- (the application role sees even tenancy.tenant only for its bound tenant, so look the id up here)
