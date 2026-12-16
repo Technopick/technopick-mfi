@@ -10282,6 +10282,11 @@
       },
       "TaxExemptionRequest": {
         "properties": {
+          "accountNumber": {
+            "maxLength": 34,
+            "minLength": 0,
+            "type": "string"
+          },
           "certificateRef": {
             "maxLength": 60,
             "minLength": 3,
@@ -10316,6 +10321,9 @@
       },
       "TaxExemptionView": {
         "properties": {
+          "accountNumber": {
+            "type": "string"
+          },
           "certificateRef": {
             "type": "string"
           },

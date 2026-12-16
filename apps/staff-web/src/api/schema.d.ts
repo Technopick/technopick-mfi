@@ -8298,6 +8298,7 @@ export interface components {
             reason?: string;
         };
         TaxExemptionRequest: {
+            accountNumber?: string;
             certificateRef: string;
             customerNumber: string;
             reason: string;
@@ -8307,6 +8308,7 @@ export interface components {
             validTo?: string;
         };
         TaxExemptionView: {
+            accountNumber?: string;
             certificateRef?: string;
             customerNumber?: string;
             decidedBy?: string;

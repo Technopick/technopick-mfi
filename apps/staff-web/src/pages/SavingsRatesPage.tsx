@@ -65,6 +65,7 @@ export function SavingsRatesPage() {
   const [why, setWhy] = useState("");
   const [validFrom, setValidFrom] = useState("");
   const [validTo, setValidTo] = useState("");
+  const [exemptAccount, setExemptAccount] = useState("");
   const exemptionReady = member.trim() !== "" && cert.trim().length >= 3 && why.trim().length >= 10 && validFrom !== ""
     && (validTo === "" || validTo >= validFrom);
 
@@ -96,12 +97,14 @@ export function SavingsRatesPage() {
     e.preventDefault();
     const r = await action.run(() => api.post<Exemption>(`${BASE}/tax-exemptions`, {
       customerNumber: member.trim(), certificateRef: cert.trim(), reason: why.trim(), validFrom, validTo: validTo || undefined,
+      accountNumber: exemptAccount.trim() || undefined,
     }));
     if (r) {
       setNotice(`Exemption for ${r.customerNumber} requested. Another person must approve it.`);
       setMember("");
       setCert("");
       setWhy("");
+      setExemptAccount("");
       exemptions.reload();
     }
   }
@@ -198,12 +201,15 @@ export function SavingsRatesPage() {
         ))}
       </Section>
       <Section title="Withholding tax exemptions">
-        <p className="muted">A member with a valid exemption certificate pays no withholding tax on savings interest between its dates.
+        <p className="muted">A member with a valid exemption certificate pays no withholding tax on savings interest between its dates,
+          on all their savings accounts or on the one account named.
           Interest credits, account closures and member exits use it. Revoking takes effect from today.</p>
         {isFinance && (
           <form onSubmit={(e) => void requestExemption(e)}>
             <div className="form">
               <label>Member number<input value={member} onChange={(e) => setMember(e.target.value)} maxLength={12} /></label>
+              <label>Account number (empty for all the member's accounts)<input value={exemptAccount}
+                onChange={(e) => setExemptAccount(e.target.value)} maxLength={34} /></label>
               <label>Certificate reference<input value={cert} onChange={(e) => setCert(e.target.value)} maxLength={60} /></label>
               <label>Valid from<input type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} /></label>
               <label>Valid to (optional)<input type="date" value={validTo} onChange={(e) => setValidTo(e.target.value)} /></label>
@@ -214,10 +220,11 @@ export function SavingsRatesPage() {
         )}
         {exemptions.loading && !exemptions.data ? <Loading /> : !exemptions.data?.length ? <Empty>No exemptions.</Empty> : (
           <table>
-            <thead><tr><th>Member</th><th>Certificate</th><th>Valid</th><th>Status</th><th>Requested</th><th /></tr></thead>
+            <thead><tr><th>Member</th><th>Covers</th><th>Certificate</th><th>Valid</th><th>Status</th><th>Requested</th><th /></tr></thead>
             <tbody>{exemptions.data.map((x) => (
               <tr key={x.exemptionId}>
                 <td>{x.customerNumber} {x.memberName}</td>
+                <td>{x.accountNumber ? `Account ${x.accountNumber}` : "All accounts"}</td>
                 <td>{x.certificateRef}<div className="small muted">{x.reason}</div></td>
                 <td>{x.validFrom} to {x.validTo ?? "no end"}</td>
                 <td><Status value={x.status} />{x.exemptToday && <span className="ok"> exempt today</span>}

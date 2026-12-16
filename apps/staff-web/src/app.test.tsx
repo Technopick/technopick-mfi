@@ -2466,14 +2466,19 @@ describe("screens", () => {
     await userEvent.type(screen.getByLabelText("Member number"), "CU26-0009821");
     await userEvent.type(screen.getByLabelText("Certificate reference"), "KRA-EXM-1");
     await userEvent.type(screen.getByLabelText("Valid from"), "2026-12-12");
+    await userEvent.type(screen.getByLabelText(/^Account number/), "SAV-0001234");
     await userEvent.type(screen.getByLabelText("Exemption reason"), "Registered charity exemption");
     await userEvent.click(screen.getByRole("button", { name: "Request exemption" }));
     expect((await screen.findByRole("status")).textContent).toContain("Exemption for CU26-0009821 requested");
+    expect(fin.calls.find((c) => c.path.endsWith("/tax-exemptions") && c.method === "POST")?.body)
+      .toMatchObject({ customerNumber: "CU26-0009821", accountNumber: "SAV-0001234" });
+    expect(screen.getByText("All accounts")).toBeTruthy();
 
     cleanup();
     const sup = fakeApi({
       "GET /api/v1/savings/rates": () => [product],
-      "GET /api/v1/savings/tax-exemptions": () => [{ ...exemption, status: "ACTIVE", decidedBy: "user:sup-1", exemptToday: true }],
+      "GET /api/v1/savings/tax-exemptions": () => [{ ...exemption, status: "ACTIVE", decidedBy: "user:sup-1", exemptToday: true,
+        accountNumber: "SAV-0001234" }],
       "POST /api/v1/savings/rates/r-1/approve": () => ({ ...pending, status: "APPROVED", decidedBy: "user:sup-1" }),
       "POST /api/v1/savings/tax-exemptions/x-1/revoke": () => ({ ...exemption, status: "REVOKED", revokedOn: "2026-12-12" }),
     });
@@ -2483,6 +2488,7 @@ describe("screens", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
     expect((await screen.findByRole("status")).textContent).toContain("it applies from 2027-01-01");
     expect(screen.getByText("exempt today", { exact: false })).toBeTruthy();
+    expect(screen.getByText("Account SAV-0001234")).toBeTruthy();
     const revoke = screen.getByRole("button", { name: "Revoke" }) as HTMLButtonElement;
     expect(revoke.disabled).toBe(true);
     await userEvent.type(screen.getByLabelText("Reason to revoke CU26-0009821"), "Certificate withdrawn");
