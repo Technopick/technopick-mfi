@@ -28,10 +28,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class SimSwapService {
 
-    public enum Purpose { B2C_PAYOUT, PIN_SETUP }
+    public enum Purpose { B2C_PAYOUT, PIN_SETUP, USSD_LOGIN }
 
-    public record SimSwapSettings(boolean enabled, int holdDays, boolean defaults, String setBy, OffsetDateTime setAt,
-                                  long pending, long held) { }
+    /** What a USSD login may do now (ADR-0086). */
+    public enum LoginCheck { ALLOWED, PENDING, HELD }
+
+    public record SimSwapSettings(boolean enabled, int holdDays, boolean checkLogins, int loginValidHours, boolean defaults,
+                                  String setBy, OffsetDateTime setAt, long pending, long held) { }
 
     public record SimSwapCheckView(UUID checkId, String purpose, UUID subjectId, String reference, String phone, String status,
                                    String holdReason, int holdDays, int attempts, String lastFailure, String provider,
@@ -88,6 +91,37 @@ public class SimSwapService {
         return true;
     }
 
+    /**
+     * A USSD login with an existing PIN (ADR-0086), inside the session's transaction with the tenant bound. With login
+     * checks off, or a clear or released login check within its validity, the login is ALLOWED. Otherwise an open
+     * check makes it PENDING or HELD, and with none open a new check is started (PENDING).
+     */
+    public LoginCheck ussdLogin(UUID customerId, String customerNumber, String msisdn, String sessionId) {
+        if (jdbc.sql("SELECT member.ussd_login_allowed(tenancy.current_tenant(), :c)").param("c", customerId)
+                .query(Boolean.class).single()) {
+            return LoginCheck.ALLOWED;
+        }
+        String open = jdbc.sql("""
+                SELECT c.status FROM member.ussd_login_check l
+                  JOIN member.sim_swap_check c ON c.tenant_id = l.tenant_id AND c.purpose = 'USSD_LOGIN'
+                                              AND c.subject_id = l.login_check_id
+                 WHERE l.customer_id = :c AND c.status IN ('PENDING', 'HELD')
+                 ORDER BY l.created_at DESC LIMIT 1
+                """).param("c", customerId).query(String.class).optional().orElse(null);
+        if (open != null) {
+            return "HELD".equals(open) ? LoginCheck.HELD : LoginCheck.PENDING;
+        }
+        UUID subject = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO member.ussd_login_check (tenant_id, login_check_id, customer_id, session_id)
+                VALUES (tenancy.current_tenant(), :id, :c, :s)
+                """).param("id", subject).param("c", customerId).param("s", sessionId).update();
+        if (!require(Purpose.USSD_LOGIN, subject, msisdn, customerNumber, "ussd:" + customerNumber)) {
+            throw new IllegalStateException("login checks on but SIM-swap checks off");
+        }
+        return LoginCheck.PENDING;
+    }
+
     /** The status of the check guarding an action, if there is one (tenant already bound). */
     public Optional<String> status(Purpose purpose, UUID subjectId) {
         return jdbc.sql("SELECT status FROM member.sim_swap_check WHERE purpose = :p AND subject_id = :s")
@@ -100,30 +134,37 @@ public class SimSwapService {
     public SimSwapSettings settings(UUID tenantId) {
         session.bind(tenantId);
         return jdbc.sql("""
-                SELECT e.enabled, e.hold_days, e.is_default, s.set_by, s.set_at,
+                SELECT e.enabled, e.hold_days, COALESCE(s.check_logins, false), COALESCE(s.login_valid_hours, 24),
+                       e.is_default, s.set_by, s.set_at,
                        (SELECT count(*) FROM member.sim_swap_check WHERE status = 'PENDING'),
                        (SELECT count(*) FROM member.sim_swap_check WHERE status = 'HELD')
                   FROM member.effective_sim_swap_settings(tenancy.current_tenant()) e
                   LEFT JOIN member.sim_swap_settings s ON s.tenant_id = tenancy.current_tenant()
                 """)
-            .query((rs, i) -> new SimSwapSettings(rs.getBoolean(1), rs.getInt(2), rs.getBoolean(3), rs.getString(4),
-                    rs.getObject(5, OffsetDateTime.class), rs.getLong(6), rs.getLong(7)))
+            .query((rs, i) -> new SimSwapSettings(rs.getBoolean(1), rs.getInt(2), rs.getBoolean(3), rs.getInt(4),
+                    rs.getBoolean(5), rs.getString(6), rs.getObject(7, OffsetDateTime.class), rs.getLong(8), rs.getLong(9)))
             .single();
     }
 
     /** Checks apply to approvals made after the change; checks already recorded keep their hold period. */
     @Transactional
-    public SimSwapSettings saveSettings(UUID tenantId, boolean enabled, int holdDays, String actor) {
+    public SimSwapSettings saveSettings(UUID tenantId, boolean enabled, int holdDays, boolean checkLogins, int loginValidHours,
+                                        String actor) {
         session.bind(tenantId);
         if (holdDays < 1 || holdDays > 90) {
             throw new IllegalArgumentException("holdDays must be 1 to 90");
         }
+        if (loginValidHours < 1 || loginValidHours > 168) {
+            throw new IllegalArgumentException("loginValidHours must be 1 to 168");
+        }
         jdbc.sql("""
-                INSERT INTO member.sim_swap_settings (tenant_id, enabled, hold_days, set_by)
-                VALUES (tenancy.current_tenant(), :e, :d, :actor)
+                INSERT INTO member.sim_swap_settings (tenant_id, enabled, hold_days, check_logins, login_valid_hours, set_by)
+                VALUES (tenancy.current_tenant(), :e, :d, :l, :h, :actor)
                 ON CONFLICT (tenant_id) DO UPDATE SET enabled = EXCLUDED.enabled, hold_days = EXCLUDED.hold_days,
+                       check_logins = EXCLUDED.check_logins, login_valid_hours = EXCLUDED.login_valid_hours,
                        set_by = EXCLUDED.set_by, set_at = clock_timestamp()
-                """).param("e", enabled).param("d", holdDays).param("actor", actor).update();
+                """).param("e", enabled).param("d", holdDays).param("l", checkLogins).param("h", loginValidHours)
+            .param("actor", actor).update();
         return settings(tenantId);
     }
 

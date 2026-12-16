@@ -31,7 +31,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping(path = "/api/v1/sim-swap", produces = "application/json")
 public class SimSwapController {
 
-    public record SimSwapSettingsRequest(@NotNull Boolean enabled, @NotNull @Min(1) @Max(90) Integer holdDays) { }
+    /** {@code checkLogins} defaults to false and {@code loginValidHours} to 24 (ADR-0086). */
+    public record SimSwapSettingsRequest(@NotNull Boolean enabled, @NotNull @Min(1) @Max(90) Integer holdDays, Boolean checkLogins,
+                                         @Min(1) @Max(168) Integer loginValidHours) { }
 
     public record SimSwapDecision(@NotBlank @Size(min = 10, max = 300) String reason) { }
 
@@ -52,7 +54,8 @@ public class SimSwapController {
     @PutMapping(path = "/settings", consumes = "application/json")
     @PreAuthorize("hasRole('SUPERVISOR')")
     public SimSwapSettings saveSettings(@Valid @RequestBody SimSwapSettingsRequest r) {
-        return service.saveSettings(caller.tenantId(), r.enabled(), r.holdDays(), caller.actor());
+        return service.saveSettings(caller.tenantId(), r.enabled(), r.holdDays(), Boolean.TRUE.equals(r.checkLogins()),
+                r.loginValidHours() == null ? 24 : r.loginValidHours(), caller.actor());
     }
 
     @GetMapping("/checks")

@@ -192,6 +192,10 @@ public class UssdService {
         }
         // ACTIVE
         if (inputs.isEmpty()) {
+            // With login checks on, the SIM-swap check starts now so its answer is often back before the PIN (ADR-0086).
+            if (!s.verified()) {
+                simSwap.ussdLogin(c.id(), c.number(), msisdn, r.sessionId());
+            }
             return con(UssdText.t(lang, "welcomePin", c.firstName()));
         }
         if (!s.verified()) {
@@ -200,6 +204,15 @@ public class UssdService {
             }
             jdbc.sql("UPDATE member.pin SET failed_attempts = 0 WHERE customer_id = :c AND failed_attempts <> 0")
                 .param("c", c.id()).update();
+            SimSwapService.LoginCheck login = simSwap.ussdLogin(c.id(), c.number(), msisdn, r.sessionId());
+            if (login == SimSwapService.LoginCheck.PENDING) {
+                event(r.sessionId(), c.id(), "SIM_SWAP_PENDING", "login");
+                return end(lang, "simSwapPending");
+            }
+            if (login == SimSwapService.LoginCheck.HELD) {
+                event(r.sessionId(), c.id(), "SIM_SWAP_HELD", "login");
+                return end(lang, "loginHeld", "visit");
+            }
             jdbc.sql("UPDATE member.ussd_session SET pin_verified = true WHERE session_id = :s").param("s", r.sessionId()).update();
             event(r.sessionId(), c.id(), "PIN_OK", null);
         }

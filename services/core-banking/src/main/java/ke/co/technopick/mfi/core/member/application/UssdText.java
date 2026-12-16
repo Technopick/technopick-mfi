@@ -40,6 +40,8 @@ final class UssdText {
             "Bado tunakagua laini yako ya simu. Tafadhali piga tena baada ya dakika chache."}),
         Map.entry("simSwapHeld", new String[] {"Your SIM card was changed recently, so for your safety PIN setup is on hold.",
             "Laini yako ya simu ilibadilishwa hivi karibuni, kwa hivyo kwa usalama wako kuweka PIN kumesimamishwa."}),
+        Map.entry("loginHeld", new String[] {"Your SIM card was changed recently, so for your safety mobile banking is on hold.",
+            "Laini yako ya simu ilibadilishwa hivi karibuni, kwa hivyo kwa usalama wako huduma ya simu imesimamishwa."}),
         Map.entry("welcomePin", new String[] {"Welcome %s.\nEnter your PIN:", "Karibu %s.\nWeka PIN yako:"}),
         Map.entry("wrongPin", new String[] {"Wrong PIN.", "PIN si sahihi."}),
         Map.entry("setupStart", new String[] {"Welcome to mobile banking.\nTo set your PIN, enter your ID number:",

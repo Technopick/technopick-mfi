@@ -273,7 +273,41 @@ class SimSwapIntegrationTest {
         assertEquals(2L, owner().queryForObject("SELECT count(*) FROM member.ussd_event WHERE event IN "
                 + "('SIM_SWAP_PENDING', 'SIM_SWAP_HELD')", Long.class));
 
-        // 6. Nothing is left open; the monitoring snapshot agrees.
+        // 6. USSD logins (ADR-0086): off unless switched on; then a login waits for a clear or released check, and a
+        //    blocked one locks the PIN until a new approved setup.
+        starts("CON Welcome", ussd("l0", phone, ""));
+        starts("CON ", ussd("l0", phone, "4826"));
+        call(put(S + "/settings"), SUP, "{\"enabled\":true,\"holdDays\":7,\"checkLogins\":true,\"loginValidHours\":0}")
+            .andExpect(status().isBadRequest());
+        call(put(S + "/settings"), SUP, "{\"enabled\":true,\"holdDays\":7,\"checkLogins\":true}").andExpect(status().isOk())
+            .andExpect(jsonPath("$.checkLogins").value(true)).andExpect(jsonPath("$.loginValidHours").value(24));
+        starts("CON Welcome", ussd("l1", phone, ""));
+        String c5 = due();
+        starts("END We are still checking your phone line.", ussd("l1", phone, "4826"));
+        call(post(G + "/" + c5 + "/result"), SWITCH, answer(2)).andExpect(jsonPath("$.status").value("HELD"));
+        call(get(S + "/checks"), OPS, null).andExpect(jsonPath("$[0].purpose").value("USSD_LOGIN"))
+            .andExpect(jsonPath("$[0].reference").value(cn));
+        starts("CON Welcome", ussd("l2", phone, ""));
+        starts("END Your SIM card was changed recently, so for your safety mobile banking is on hold.", ussd("l2", phone, "4826"));
+        call(post(S + "/checks/" + c5 + "/block"), OPS, "{\"reason\":\"Member says they never changed their SIM card\"}")
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("BLOCKED"));
+        starts("END Your PIN is locked", ussd("l3", phone, ""));
+        // A new approved setup (with its own clear check) opens it again; the next login gets a fresh check.
+        String setup2 = JsonPath.read(body(call(post("/api/v1/customers/" + cn + "/member-pin/setups"), TELLER,
+                "{\"idempotencyKey\":\"sim-pin-2\",\"reason\":\"Member came in after the SIM-swap block, ID seen\"}")
+                .andExpect(status().isOk())), "$.setupId");
+        call(post("/api/v1/member-pin-setups/" + setup2 + "/approve"), SUP, "{}").andExpect(status().isOk());
+        call(post(G + "/" + due() + "/result"), SWITCH, answer(30)).andExpect(jsonPath("$.status").value("CLEAR"));
+        starts("END Your PIN is set.", ussd("l4", phone, "20000001*5937*5937"));
+        starts("CON Welcome", ussd("l5", phone, ""));
+        call(post(G + "/" + due() + "/result"), SWITCH, answer(30)).andExpect(jsonPath("$.status").value("CLEAR"));
+        starts("CON ", ussd("l5", phone, "5937"));
+        starts("CON Welcome", ussd("l6", phone, ""));
+        call(post(G + "/due"), SWITCH, "{\"limit\":10}").andExpect(jsonPath("$.length()").value(0));
+        starts("CON ", ussd("l6", phone, "5937"));
+        assertEquals(2L, owner().queryForObject("SELECT count(*) FROM member.ussd_event WHERE detail = 'login'", Long.class));
+
+        // 7. Nothing is left open; the monitoring snapshot agrees.
         call(get(S + "/checks"), OPS, null).andExpect(jsonPath("$.length()").value(0));
         assertEquals(0, owner().queryForObject("SELECT value FROM ops.health_snapshot() WHERE tenant_code = "
                 + "(SELECT code FROM tenancy.tenant WHERE tenant_id = ?::uuid) AND metric = 'sim_swap_holds'", Integer.class, T));
