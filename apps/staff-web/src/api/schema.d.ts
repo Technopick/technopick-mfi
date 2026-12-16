@@ -7832,12 +7832,15 @@ export interface components {
             tenantId: string;
         };
         SimSwapSettings: {
+            checkLogins?: boolean;
             defaults?: boolean;
             enabled?: boolean;
             /** Format: int64 */
             held?: number;
             /** Format: int32 */
             holdDays?: number;
+            /** Format: int32 */
+            loginValidHours?: number;
             /** Format: int64 */
             pending?: number;
             /** Format: date-time */
@@ -7845,9 +7848,12 @@ export interface components {
             setBy?: string;
         };
         SimSwapSettingsRequest: {
+            checkLogins?: boolean;
             enabled: boolean;
             /** Format: int32 */
             holdDays: number;
+            /** Format: int32 */
+            loginValidHours?: number;
         };
         SmsBulkResend: {
             messageIds: string[];

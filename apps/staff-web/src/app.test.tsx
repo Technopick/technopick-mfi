@@ -2599,25 +2599,30 @@ describe("screens", () => {
       lastSwapAt: "2026-12-11T09:00:00Z", requestedBy: by, requestedAt: "2026-12-13T08:00:00Z", resultAt: "2026-12-13T08:00:05Z" });
     const { api, calls } = fakeApi({
       "GET /api/v1/sim-swap/settings": () => ({ enabled: false, holdDays: 7, defaults: true, pending: 0, held: 2 }),
-      "PUT /api/v1/sim-swap/settings": () => ({ enabled: true, holdDays: 14, defaults: false, setBy: "user:sup-1",
-        setAt: "2026-12-13T09:00:00Z", pending: 0, held: 2 }),
-      "GET /api/v1/sim-swap/checks": () => [held("c-1", "LN-S00001", "user:manager-1"), held("c-2", "CU26-0000002", "user:sup-1", "PIN_SETUP")],
+      "PUT /api/v1/sim-swap/settings": () => ({ enabled: true, holdDays: 14, checkLogins: true, loginValidHours: 12, defaults: false,
+        setBy: "user:sup-1", setAt: "2026-12-13T09:00:00Z", pending: 0, held: 2 }),
+      "GET /api/v1/sim-swap/checks": () => [held("c-1", "LN-S00001", "user:manager-1"), held("c-2", "CU26-0000002", "user:sup-1", "PIN_SETUP"),
+        held("c-9", "CU26-0000009", "ussd:CU26-0000009", "USSD_LOGIN")],
       "POST /api/v1/sim-swap/checks/c-1/release": () => ({ ...held("c-1", "LN-S00001", "user:manager-1"), status: "RELEASED" }),
     });
     renderAt("/sim-swap", session("sup-1", "SUPERVISOR"), api);
     expect((await screen.findByRole("alert")).textContent).toContain("2 payout(s) or PIN setup(s) are held");
     expect(screen.getByText(/Off: payouts and PIN setups go ahead without a check/)).toBeTruthy();
     expect(screen.getByText("Your own request - a colleague must decide.")).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Release" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Release" })).toHaveLength(2);
+    expect(screen.getByText(/USSD login for member CU26-0000009/)).toBeTruthy();
 
     await userEvent.click(screen.getByLabelText("Check SIM swaps"));
     await userEvent.clear(screen.getByLabelText("Hold period (days)"));
     await userEvent.type(screen.getByLabelText("Hold period (days)"), "14");
+    await userEvent.click(screen.getByLabelText(/Also check USSD/));
+    await userEvent.clear(screen.getByLabelText("A clear login check lasts (hours)"));
+    await userEvent.type(screen.getByLabelText("A clear login check lasts (hours)"), "12");
     await userEvent.click(screen.getByRole("button", { name: "Save settings" }));
-    expect((await screen.findByRole("status")).textContent).toContain("a SIM changed within 14 days holds the action");
-    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ enabled: true, holdDays: 14 });
+    expect((await screen.findByRole("status")).textContent).toContain("USSD logins are checked too, each clear check lasting 12 hours");
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ enabled: true, holdDays: 14, checkLogins: true, loginValidHours: 12 });
 
-    const release = screen.getByRole("button", { name: "Release" }) as HTMLButtonElement;
+    const release = screen.getAllByRole("button", { name: "Release" })[0] as HTMLButtonElement;
     expect(release.disabled).toBe(true);
     await userEvent.type(screen.getByLabelText("How it was verified, LN-S00001"), "Borrower came in with ID and the new SIM");
     await userEvent.click(release);

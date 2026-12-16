@@ -8928,6 +8928,9 @@
       },
       "SimSwapSettings": {
         "properties": {
+          "checkLogins": {
+            "type": "boolean"
+          },
           "defaults": {
             "type": "boolean"
           },
@@ -8939,6 +8942,10 @@
             "type": "integer"
           },
           "holdDays": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "loginValidHours": {
             "format": "int32",
             "type": "integer"
           },
@@ -8958,12 +8965,21 @@
       },
       "SimSwapSettingsRequest": {
         "properties": {
+          "checkLogins": {
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
           "holdDays": {
             "format": "int32",
             "maximum": 90,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "loginValidHours": {
+            "format": "int32",
+            "maximum": 168,
             "minimum": 1,
             "type": "integer"
           }

@@ -16,13 +16,14 @@ const HOLD_TEXT: Record<string, string> = {
 };
 
 function subject(c: Check): string {
-  return c.purpose === "B2C_PAYOUT" ? `M-Pesa payout for loan ${c.reference}` : `PIN setup for member ${c.reference}`;
+  return c.purpose === "B2C_PAYOUT" ? `M-Pesa payout for loan ${c.reference}`
+    : c.purpose === "USSD_LOGIN" ? `USSD login for member ${c.reference}` : `PIN setup for member ${c.reference}`;
 }
 
 /**
  * SIM-swap checks (ADR-0080). With checks on, approving an M-Pesa loan payout or a PIN setup asks the mobile network
  * when the member's SIM last changed. A recent change, or a provider that keeps failing, holds the action until a
- * person who neither asked for nor approved it releases or blocks it.
+ * person who neither asked for nor approved it releases or blocks it. USSD logins can be checked too (ADR-0086).
  */
 export function SimSwapPage() {
   const api = useApi();
@@ -37,20 +38,29 @@ export function SimSwapPage() {
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [days, setDays] = useState<string | null>(null);
+  const [logins, setLogins] = useState<boolean | null>(null);
+  const [hours, setHours] = useState<string | null>(null);
   const s = settings.data;
   const shownEnabled = enabled ?? s?.enabled ?? false;
   const shownDays = days ?? String(s?.holdDays ?? "");
-  const daysOk = /^\d{1,2}$/.test(shownDays) && Number(shownDays) >= 1 && Number(shownDays) <= 90;
+  const shownLogins = logins ?? s?.checkLogins ?? false;
+  const shownHours = hours ?? String(s?.loginValidHours ?? 24);
+  const daysOk = /^\d{1,2}$/.test(shownDays) && Number(shownDays) >= 1 && Number(shownDays) <= 90
+    && /^\d{1,3}$/.test(shownHours) && Number(shownHours) >= 1 && Number(shownHours) <= 168;
   const reason = (id: string | undefined) => (reasons[id ?? ""] ?? "").trim();
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    const r = await action.run(() => api.put<Settings>(`${BASE}/settings`, { enabled: shownEnabled, holdDays: Number(shownDays) }));
+    const r = await action.run(() => api.put<Settings>(`${BASE}/settings`, { enabled: shownEnabled, holdDays: Number(shownDays),
+      checkLogins: shownLogins, loginValidHours: Number(shownHours) }));
     if (r) {
       setNotice(r.enabled ? `SIM-swap checks are on: a SIM changed within ${r.holdDays} days holds the action.`
+        + (r.checkLogins ? ` USSD logins are checked too, each clear check lasting ${r.loginValidHours} hours.` : "")
         : "SIM-swap checks are off. Checks already recorded still need their answer or a decision.");
       setEnabled(null);
       setDays(null);
+      setLogins(null);
+      setHours(null);
       settings.reload();
     }
   }
@@ -59,8 +69,10 @@ export function SimSwapPage() {
     const r = await action.run(() => api.post<Check>(`${BASE}/checks/${c.checkId}/${what}`, { reason: reason(c.checkId) }));
     if (r) {
       setNotice(what === "release"
-        ? `${subject(c)} released${c.purpose === "B2C_PAYOUT" ? ": the payment is sent." : ": the member can choose a PIN."}`
-        : `${subject(c)} blocked${c.purpose === "B2C_PAYOUT" ? ": no money is sent and the loan stays approved." : ": the PIN is locked."}`);
+        ? `${subject(c)} released${c.purpose === "B2C_PAYOUT" ? ": the payment is sent."
+          : c.purpose === "USSD_LOGIN" ? ": the member can log in." : ": the member can choose a PIN."}`
+        : `${subject(c)} blocked${c.purpose === "B2C_PAYOUT" ? ": no money is sent and the loan stays approved."
+          : ": the PIN is locked."}`);
       setReasons({ ...reasons, [c.checkId ?? ""]: "" });
       checks.reload();
       settings.reload();
@@ -82,6 +94,8 @@ export function SimSwapPage() {
         {!s ? <Loading /> : (
           <p>
             {s.enabled ? `On: a SIM changed within ${s.holdDays} days holds the action.` : "Off: payouts and PIN setups go ahead without a check."}
+            {s.enabled && (s.checkLogins ? ` USSD logins are checked; a clear check lets the member log in for ${s.loginValidHours} hours.`
+              : " USSD logins are not checked.")}
             {s.defaults ? " (defaults, not yet set)" : ` Set by ${s.setBy}, ${when(s.setAt)}.`}
             {(s.pending ?? 0) > 0 && ` ${s.pending} check(s) waiting for the provider.`}
           </p>
@@ -92,6 +106,10 @@ export function SimSwapPage() {
               <label><input type="checkbox" checked={shownEnabled} onChange={(e) => setEnabled(e.target.checked)} /> Check SIM swaps</label>
               <label>Hold period (days)<input value={shownDays} onChange={(e) => setDays(e.target.value)} inputMode="numeric"
                 maxLength={2} /></label>
+              <label><input type="checkbox" checked={shownLogins} onChange={(e) => setLogins(e.target.checked)} /> Also check USSD
+                logins</label>
+              <label>A clear login check lasts (hours)<input value={shownHours} onChange={(e) => setHours(e.target.value)}
+                inputMode="numeric" maxLength={3} /></label>
             </div>
             <p className="small muted">Switch checks on only once a SIM-swap provider is connected; until then every check waits and
               raises an alert.</p>
