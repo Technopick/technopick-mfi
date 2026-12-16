@@ -36,7 +36,8 @@ public class SavingsRateController {
 
     public record SavingsRateProposalRequest(@NotBlank @Size(max = 32) String productCode, @NotNull LocalDate effectiveFrom,
                                              @NotBlank @Size(min = 10, max = 300) String reason,
-                                             @NotEmpty @Size(max = SavingsRateService.MAX_TIERS) List<@Valid SavingsRateTierRequest> tiers) { }
+                                             @NotEmpty @Size(max = SavingsRateService.MAX_TIERS) List<@Valid SavingsRateTierRequest> tiers,
+                                             @Pattern(regexp = "^(WHOLE_BALANCE|BANDED)$") String tierMethod) { }
 
     public record SavingsRateReasonRequest(@Size(max = 300) String reason) { }
 
@@ -63,7 +64,7 @@ public class SavingsRateController {
     @PreAuthorize("hasRole('FINANCE')")
     public SavingsRateScheduleView propose(@Valid @RequestBody SavingsRateProposalRequest r) {
         return service.propose(caller.tenantId(), r.productCode(), r.effectiveFrom(), r.reason(),
-                r.tiers().stream().map(t -> new SavingsRateTier(t.minBalance(), t.rate())).toList(), caller.actor());
+                r.tiers().stream().map(t -> new SavingsRateTier(t.minBalance(), t.rate())).toList(), r.tierMethod(), caller.actor());
     }
 
     @PostMapping("/rates/{rateId}/approve")

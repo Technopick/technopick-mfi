@@ -33,7 +33,7 @@ public class SavingsRateService {
     public record SavingsRateScheduleView(UUID rateId, String productCode, LocalDate effectiveFrom, String reason, String status,
                                           List<SavingsRateTier> tiers, String requestedBy, OffsetDateTime requestedAt,
                                           String decidedBy, OffsetDateTime decidedAt, String decisionReason, String cancelledBy,
-                                          String cancelReason, boolean inForce) { }
+                                          String cancelReason, boolean inForce, String tierMethod) { }
 
     /** A product's flat rate (V18) and the rate schedules proposed for it. */
     public record SavingsProductRatesView(String productCode, String productName, String flatRate, String flatMinBalance,
@@ -81,10 +81,23 @@ public class SavingsRateService {
         return out;
     }
 
-    @Transactional
     public SavingsRateScheduleView propose(UUID tenantId, String productCode, LocalDate effectiveFrom, String reason,
                                            List<SavingsRateTier> tiers, String actor) {
+        return propose(tenantId, productCode, effectiveFrom, reason, tiers, null, actor);
+    }
+
+    /**
+     * {@code tierMethod} WHOLE_BALANCE (default): the tier the balance reaches sets the rate for the whole balance;
+     * BANDED: each slice of the balance earns its own tier's rate (ADR-0084).
+     */
+    @Transactional
+    public SavingsRateScheduleView propose(UUID tenantId, String productCode, LocalDate effectiveFrom, String reason,
+                                           List<SavingsRateTier> tiers, String tierMethod, String actor) {
         session.bind(tenantId);
+        String method = tierMethod == null || tierMethod.isBlank() ? "WHOLE_BALANCE" : tierMethod.strip();
+        if (!method.equals("WHOLE_BALANCE") && !method.equals("BANDED")) {
+            throw new IllegalArgumentException("tierMethod is WHOLE_BALANCE or BANDED");
+        }
         LocalDate today = businessDates.current();
         if (effectiveFrom == null || !effectiveFrom.isAfter(today)) {
             throw new IllegalArgumentException("a new rate takes effect after the business date " + today);
@@ -132,10 +145,10 @@ public class SavingsRateService {
         }
         UUID id = UUID.randomUUID();
         jdbc.sql("""
-                INSERT INTO savings.product_rate (tenant_id, rate_id, product_code, effective_from, reason, requested_by)
-                VALUES (tenancy.current_tenant(), :id, :p, :d, :r, :a)
+                INSERT INTO savings.product_rate (tenant_id, rate_id, product_code, effective_from, reason, requested_by, tier_method)
+                VALUES (tenancy.current_tenant(), :id, :p, :d, :r, :a, :m)
                 """).param("id", id).param("p", productCode).param("d", effectiveFrom).param("r", reason.strip())
-            .param("a", actor).update();
+            .param("a", actor).param("m", method).update();
         for (BigDecimal[] t : parsed) {
             jdbc.sql("""
                     INSERT INTO savings.product_rate_tier (tenant_id, rate_id, min_balance, rate)
@@ -143,8 +156,8 @@ public class SavingsRateService {
                     """).param("id", id).param("m", t[0]).param("r", t[1]).update();
         }
         outbox.record(tenantId, "SavingsRateProposed", "savings_rate", id.toString(),
-                "{\"rateId\":\"%s\",\"productCode\":\"%s\",\"effectiveFrom\":\"%s\",\"tiers\":%d}"
-                    .formatted(id, productCode, effectiveFrom, parsed.size()), "savings-rate:" + id);
+                "{\"rateId\":\"%s\",\"productCode\":\"%s\",\"effectiveFrom\":\"%s\",\"tiers\":%d,\"tierMethod\":\"%s\"}"
+                    .formatted(id, productCode, effectiveFrom, parsed.size(), method), "savings-rate:" + id);
         return schedule(id, today);
     }
 
@@ -238,7 +251,8 @@ public class SavingsRateService {
                             .map(t -> new SavingsRateTier(plain(t.min()), plain(t.rate()))).toList(),
                         rs.getString("requested_by"), rs.getObject("requested_at", OffsetDateTime.class), rs.getString("decided_by"),
                         rs.getObject("decided_at", OffsetDateTime.class), rs.getString("decision_reason"),
-                        rs.getString("cancelled_by"), rs.getString("cancel_reason"), rs.getBoolean("in_force"));
+                        rs.getString("cancelled_by"), rs.getString("cancel_reason"), rs.getBoolean("in_force"),
+                        rs.getString("tier_method"));
             })
             .list();
     }

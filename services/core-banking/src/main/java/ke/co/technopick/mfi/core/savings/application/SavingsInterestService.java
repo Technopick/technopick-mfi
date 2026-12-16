@@ -37,7 +37,7 @@ public class SavingsInterestService {
 
     public record PostingResult(BigDecimal gross, BigDecimal tax, BigDecimal net) { }
 
-    private record Eligible(UUID accountId, BigDecimal balance, BigDecimal rate, BigDecimal periodExact,
+    private record Eligible(UUID accountId, BigDecimal balance, BigDecimal rate, BigDecimal banded, BigDecimal periodExact,
                             BigDecimal periodPosted) { }
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
@@ -78,7 +78,7 @@ public class SavingsInterestService {
             .single();
         // The rate in force for each balance on the day: a schedule's tier, or the product's flat rate and minimum.
         List<Eligible> eligible = jdbc.sql("""
-                SELECT a.account_id, bal.balance, r.rate, COALESCE(prev.exact, 0) AS exact, COALESCE(prev.posted, 0) AS posted
+                SELECT a.account_id, bal.balance, r.rate, r.banded, COALESCE(prev.exact, 0) AS exact, COALESCE(prev.posted, 0) AS posted
                   FROM savings.deposit_account a
                   CROSS JOIN LATERAL (
                         SELECT COALESCE(sum(CASE l.side WHEN 'C' THEN l.amount ELSE -l.amount END), 0) AS balance
@@ -93,7 +93,8 @@ public class SavingsInterestService {
                            AND i.business_date > COALESCE((SELECT max(x.period_end) FROM savings.interest_posting x
                                                             WHERE x.tenant_id = a.tenant_id AND x.account_id = a.account_id),
                                                           '-infinity'::date)) prev
-                  CROSS JOIN LATERAL (SELECT savings.rate_for(a.tenant_id, a.product_code, :d, bal.balance) AS rate) r
+                  CROSS JOIN LATERAL (SELECT savings.rate_for(a.tenant_id, a.product_code, :d, bal.balance) AS rate,
+                                             savings.banded_daily(a.tenant_id, a.product_code, :d, bal.balance) AS banded) r
                  WHERE a.product_code = :p AND a.branch_code = :b AND a.status <> 'CLOSED'
                    AND bal.balance > 0 AND r.rate > 0
                    AND NOT EXISTS (SELECT 1 FROM savings.interest_accrual d
@@ -102,7 +103,7 @@ public class SavingsInterestService {
                 """)
             .param("d", date).param("p", group.productCode()).param("b", group.branchCode())
             .query((rs, i) -> new Eligible(rs.getObject("account_id", UUID.class), rs.getBigDecimal("balance"),
-                    rs.getBigDecimal("rate"), rs.getBigDecimal("exact"), rs.getBigDecimal("posted")))
+                    rs.getBigDecimal("rate"), rs.getBigDecimal("banded"), rs.getBigDecimal("exact"), rs.getBigDecimal("posted")))
             .list();
         if (eligible.isEmpty()) {
             return new AccrualResult(0, BigDecimal.ZERO.setScale(2));
@@ -110,8 +111,9 @@ public class SavingsInterestService {
         List<BigDecimal> today = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Eligible e : eligible) {
+            // A banded schedule's day is the sum of its slices, worked out by the database (ADR-0084).
             BigDecimal post = SavingsInterest.postToday(e.periodExact(), e.periodPosted(),
-                    SavingsInterest.daily(e.balance(), e.rate()));
+                    e.banded() != null ? e.banded() : SavingsInterest.daily(e.balance(), e.rate()));
             today.add(post);
             total = total.add(post);
         }
@@ -129,12 +131,12 @@ public class SavingsInterestService {
             BigDecimal post = today.get(i);
             jdbc.sql("""
                     INSERT INTO savings.interest_accrual (tenant_id, account_id, business_date, product_code, branch_code,
-                        balance, rate, posted, entry_id)
-                    VALUES (:tenant, :account, :d, :p, :b, :balance, :rate, :posted, :entry)
+                        balance, rate, posted, entry_id, banded_exact)
+                    VALUES (:tenant, :account, :d, :p, :b, :balance, :rate, :posted, :entry, :banded)
                     """)
                 .param("tenant", tenantId).param("account", e.accountId()).param("d", date).param("p", group.productCode())
                 .param("b", group.branchCode()).param("balance", e.balance()).param("rate", e.rate()).param("posted", post)
-                .param("entry", post.signum() > 0 ? entryId : null).update();
+                .param("entry", post.signum() > 0 ? entryId : null).param("banded", e.banded()).update();
         }
         return new AccrualResult(eligible.size(), total);
     }
