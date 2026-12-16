@@ -2431,7 +2431,7 @@ describe("screens", () => {
   it("lets finance propose a tiered savings rate from a date, another person approve it, and manage tax exemptions", async () => {
     const pending = { rateId: "r-1", productCode: "SAVP", effectiveFrom: "2027-01-01", reason: "Board resolution 7 of 2026",
       status: "PENDING", tiers: [{ minBalance: "0", rate: "2" }, { minBalance: "10000", rate: "7.3" }], requestedBy: "user:fin-1",
-      requestedAt: "2026-12-12T08:00:00Z", inForce: false };
+      requestedAt: "2026-12-12T08:00:00Z", inForce: false, tierMethod: "BANDED" };
     const product = { productCode: "SAVP", productName: "Member savings", flatRate: "6", flatMinBalance: "1000", withholdingTaxRate: "15",
       interestGlsSet: true, schedules: [pending] };
     const exemption = { exemptionId: "x-1", customerNumber: "CU26-0009821", memberName: "Member Rates", certificateRef: "KRA-EXM-1",
@@ -2444,11 +2444,12 @@ describe("screens", () => {
       "POST /api/v1/savings/tax-exemptions": () => exemption,
     });
     renderAt("/savings-rates", session("fin-1", "FINANCE"), fin.api);
-    expect(await screen.findByText(/2% from 0; 7.3% from 10000/)).toBeTruthy();
+    expect((await screen.findByText(/2% from 0; 7.3% from 10000/)).textContent).toContain("banded: each slice of the balance");
     expect(screen.getAllByText("Your own request - a colleague must decide.")).toHaveLength(2);
     await userEvent.selectOptions(screen.getByLabelText("Product"), "SAVP");
     await userEvent.type(screen.getByLabelText("Effective from"), "2027-01-01");
     await userEvent.type(screen.getByLabelText("Reason"), "Board resolution 7 of 2026");
+    await userEvent.selectOptions(screen.getByLabelText("How the tiers apply"), "BANDED");
     await userEvent.type(screen.getByLabelText("Rate 1"), "2");
     await userEvent.click(screen.getByRole("button", { name: "Add tier" }));
     await userEvent.type(screen.getByLabelText("Minimum balance 2"), "500");
@@ -2461,7 +2462,7 @@ describe("screens", () => {
     await userEvent.click(screen.getByRole("button", { name: "Propose rate change" }));
     expect((await screen.findByRole("status")).textContent).toContain("Rate change for SAVP from 2027-01-01 proposed");
     expect(fin.calls.find((c) => c.method === "POST")?.body).toMatchObject({ productCode: "SAVP", effectiveFrom: "2027-01-01",
-      tiers: [{ minBalance: "0", rate: "2" }, { minBalance: "500", rate: "7.3" }] });
+      tierMethod: "BANDED", tiers: [{ minBalance: "0", rate: "2" }, { minBalance: "500", rate: "7.3" }] });
     await userEvent.type(screen.getByLabelText("Member number"), "CU26-0009821");
     await userEvent.type(screen.getByLabelText("Certificate reference"), "KRA-EXM-1");
     await userEvent.type(screen.getByLabelText("Valid from"), "2026-12-12");

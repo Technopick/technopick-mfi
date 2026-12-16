@@ -8039,6 +8039,10 @@
             "minLength": 10,
             "type": "string"
           },
+          "tierMethod": {
+            "pattern": "^(WHOLE_BALANCE|BANDED)$",
+            "type": "string"
+          },
           "tiers": {
             "items": {
               "$ref": "#/components/schemas/SavingsRateTierRequest"
@@ -8109,6 +8113,9 @@
             "type": "string"
           },
           "status": {
+            "type": "string"
+          },
+          "tierMethod": {
             "type": "string"
           },
           "tiers": {

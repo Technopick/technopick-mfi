@@ -7538,6 +7538,7 @@ export interface components {
             effectiveFrom: string;
             productCode: string;
             reason: string;
+            tierMethod?: string;
             tiers: components["schemas"]["SavingsRateTierRequest"][];
         };
         SavingsRateReasonRequest: {
@@ -7561,6 +7562,7 @@ export interface components {
             requestedAt?: string;
             requestedBy?: string;
             status?: string;
+            tierMethod?: string;
             tiers?: components["schemas"]["SavingsRateTier"][];
         };
         SavingsRateTier: {

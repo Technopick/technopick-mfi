@@ -223,8 +223,8 @@ class SavingsRateIntegrationTest {
             .andExpect(jsonPath("$.interestTax").value("1.09"));
         mvc.perform(get(S + "/tax-exemptions").with(OPS)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
 
-        // Banded tiers (ADR-0084): each slice earns its own rate. From tomorrow, 20,000 earns 10,000 at 2% and 10,000 at 7.3%:
-        // 93,000 / 36,500 = 2.5479452055 a day, shown at the highest rate reached (7.3%).
+        // Banded tiers (ADR-0084): each slice earns its own rate. From tomorrow the first 10,000 earns 2% and the rest 7.3%
+        // (the balance is 20,000 plus any interest already credited), shown at the highest rate reached (7.3%).
         String tomorrow = LocalDate.parse(today()).plusDays(1).toString();
         String banded = "{\"productCode\":\"SAVP\",\"effectiveFrom\":\"%s\",\"reason\":\"Board resolution 9 of 2026\","
                 + "\"tierMethod\":\"%s\",\"tiers\":[{\"minBalance\":\"0\",\"rate\":\"2\"},{\"minBalance\":\"10000\",\"rate\":\"7.3\"}]}";
@@ -234,9 +234,12 @@ class SavingsRateIntegrationTest {
         mvc.perform(post("/api/v1/end-of-day/run").with(OPS)).andExpect(status().isOk());
         mvc.perform(post("/api/v1/end-of-day/run").with(OPS)).andExpect(status().isOk());
         assertEquals(0, new BigDecimal("7.3").compareTo(accrualRate(tomorrow)));
-        assertEquals(0, new BigDecimal("2.5479452055").compareTo(owner().queryForObject(
-                "SELECT daily_exact FROM savings.interest_accrual WHERE account_id = 'ab000000-0000-0000-0000-000000009821' "
-                + "AND business_date = ?::date AND banded_exact = daily_exact", BigDecimal.class, tomorrow)));
+        assertEquals(Boolean.TRUE, owner().queryForObject(
+                "SELECT balance >= 20000 AND banded_exact = daily_exact"
+                + " AND daily_exact = round((10000 * 2 + (balance - 10000) * 7.3) / 36500, 10)"
+                + " AND daily_exact < round(balance * 7.3 / 36500, 10)"
+                + " FROM savings.interest_accrual WHERE account_id = 'ab000000-0000-0000-0000-000000009821' AND business_date = ?::date",
+                Boolean.class, tomorrow));
 
         mvc.perform(get("/api/v1/accounting/reconciliation").with(FIN)).andExpect(status().isOk())
             .andExpect(jsonPath("$.differences").value(0));

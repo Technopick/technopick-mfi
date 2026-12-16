@@ -20,7 +20,9 @@ function tiersText(s: Schedule) {
   const t = s.tiers ?? [];
   const only = t.length === 1 ? t[0] : undefined;
   if (only && only.minBalance === "0") return `${only.rate}% on every balance`;
-  return t.map((x) => `${x.rate}% from ${x.minBalance}`).join("; ") + " (the whole balance earns the rate of the tier it reaches)";
+  return t.map((x) => `${x.rate}% from ${x.minBalance}`).join("; ") + (s.tierMethod === "BANDED"
+    ? " (banded: each slice of the balance earns its own tier's rate)"
+    : " (the whole balance earns the rate of the tier it reaches)");
 }
 
 function tiersReady(tiers: TierDraft[]) {
@@ -54,6 +56,7 @@ export function SavingsRatesPage() {
   const [from, setFrom] = useState("");
   const [reason, setReason] = useState("");
   const [tiers, setTiers] = useState<TierDraft[]>([{ minBalance: "0", rate: "" }]);
+  const [method, setMethod] = useState<"WHOLE_BALANCE" | "BANDED">("WHOLE_BALANCE");
   const ready = product !== "" && from !== "" && reason.trim().length >= 10 && tiersReady(tiers);
 
   // exemption form
@@ -68,12 +71,13 @@ export function SavingsRatesPage() {
   async function propose(e: FormEvent) {
     e.preventDefault();
     const r = await action.run(() => api.post<Schedule>(`${BASE}/rates`, {
-      productCode: product, effectiveFrom: from, reason: reason.trim(), tiers,
+      productCode: product, effectiveFrom: from, reason: reason.trim(), tiers, tierMethod: method,
     }));
     if (r) {
       setNotice(`Rate change for ${r.productCode} from ${r.effectiveFrom} proposed. Another person must approve it before that date.`);
       setReason("");
       setTiers([{ minBalance: "0", rate: "" }]);
+      setMethod("WHOLE_BALANCE");
       products.reload();
     }
   }
@@ -133,6 +137,10 @@ export function SavingsRatesPage() {
               <label>Effective from<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
               <label className="wide">Reason<input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300}
                 placeholder="for example the board resolution" /></label>
+              <label>How the tiers apply<select value={method} onChange={(e) => setMethod(e.target.value as "WHOLE_BALANCE" | "BANDED")}>
+                <option value="WHOLE_BALANCE">Whole balance at the tier it reaches</option>
+                <option value="BANDED">Banded: each slice at its own tier</option>
+              </select></label>
             </div>
             <table className="compact">
               <thead><tr><th>Tier</th><th>Minimum balance</th><th>Rate % a year</th><th /></tr></thead>
