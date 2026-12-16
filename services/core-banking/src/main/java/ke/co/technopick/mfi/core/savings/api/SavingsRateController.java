@@ -44,7 +44,7 @@ public class SavingsRateController {
     public record TaxExemptionRequest(@NotBlank @Size(max = 12) String customerNumber,
                                       @NotBlank @Size(min = 3, max = 60) String certificateRef,
                                       @NotBlank @Size(min = 10, max = 300) String reason, @NotNull LocalDate validFrom,
-                                      LocalDate validTo) { }
+                                      LocalDate validTo, @Size(max = 34) String accountNumber) { }
 
     private final SavingsRateService service;
     private final CurrentCaller caller;
@@ -96,7 +96,7 @@ public class SavingsRateController {
     @PreAuthorize("hasRole('FINANCE')")
     public TaxExemptionView request(@Valid @RequestBody TaxExemptionRequest r) {
         return service.requestExemption(caller.tenantId(), r.customerNumber(), r.certificateRef(), r.reason(), r.validFrom(),
-                r.validTo(), caller.actor());
+                r.validTo(), r.accountNumber(), caller.actor());
     }
 
     @PostMapping("/tax-exemptions/{exemptionId}/approve")

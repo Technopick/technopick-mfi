@@ -40,7 +40,9 @@ public class SavingsRateService {
                                           String withholdingTaxRate, boolean interestGlsSet,
                                           List<SavingsRateScheduleView> schedules) { }
 
-    public record TaxExemptionView(UUID exemptionId, String customerNumber, String memberName, String certificateRef,
+    /** {@code accountNumber} is null when the exemption covers all the member's savings accounts (ADR-0085). */
+    public record TaxExemptionView(UUID exemptionId, String customerNumber, String memberName, String accountNumber,
+                                   String certificateRef,
                                    String reason, LocalDate validFrom, LocalDate validTo, String status, String requestedBy,
                                    OffsetDateTime requestedAt, String decidedBy, String decisionReason, String revokedBy,
                                    LocalDate revokedOn, String revokeReason, boolean exemptToday) { }
@@ -267,7 +269,7 @@ public class SavingsRateService {
 
     @Transactional
     public TaxExemptionView requestExemption(UUID tenantId, String customerNumber, String certificateRef, String reason,
-                                             LocalDate validFrom, LocalDate validTo, String actor) {
+                                             LocalDate validFrom, LocalDate validTo, String accountNumber, String actor) {
         session.bind(tenantId);
         LocalDate today = businessDates.current();
         if (certificateRef == null || certificateRef.strip().length() < 3) {
@@ -285,19 +287,39 @@ public class SavingsRateService {
         UUID customerId = jdbc.sql("SELECT customer_id FROM customer.customer WHERE customer_number = :n")
             .param("n", customerNumber).query(UUID.class).optional()
             .orElseThrow(() -> new NotFoundException("member " + customerNumber + " not found"));
+        UUID accountId = null;
+        if (accountNumber != null && !accountNumber.isBlank()) {
+            record Acct(UUID id, UUID customerId, String status) { }
+            Acct a = jdbc.sql("SELECT account_id, customer_id, status FROM savings.deposit_account WHERE account_number = :n")
+                .param("n", accountNumber.strip())
+                .query((rs, i) -> new Acct(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3))).optional()
+                .orElseThrow(() -> new NotFoundException("account " + accountNumber.strip() + " not found"));
+            if (!customerId.equals(a.customerId())) {
+                throw new IllegalArgumentException("account " + accountNumber.strip() + " is not member " + customerNumber + "'s");
+            }
+            if (a.status().equals("CLOSED")) {
+                throw new IllegalArgumentException("account " + accountNumber.strip() + " is closed");
+            }
+            accountId = a.id();
+        }
+        // One open exemption per account; a member-wide one excludes account ones (V78 enforces the same).
         Integer open = jdbc.sql("""
-                SELECT count(*) FROM savings.tax_exemption WHERE customer_id = :c AND status IN ('PENDING', 'ACTIVE')
-                """).param("c", customerId).query(Integer.class).single();
+                SELECT count(*) FROM savings.tax_exemption
+                 WHERE customer_id = :c AND status IN ('PENDING', 'ACTIVE')
+                   AND (CAST(:acct AS uuid) IS NULL OR account_id IS NULL OR account_id = :acct)
+                """).param("c", customerId).param("acct", accountId).query(Integer.class).single();
         if (open > 0) {
-            throw new ConflictException("member " + customerNumber + " already has an exemption pending or active");
+            throw new ConflictException(accountId == null
+                    ? "member " + customerNumber + " already has an exemption pending or active"
+                    : "account " + accountNumber.strip() + " is already covered by an exemption pending or active");
         }
         UUID id = UUID.randomUUID();
         jdbc.sql("""
-                INSERT INTO savings.tax_exemption (tenant_id, exemption_id, customer_id, certificate_ref, reason, valid_from,
-                    valid_to, requested_by)
-                VALUES (tenancy.current_tenant(), :id, :c, :ref, :r, :f, :t, :a)
-                """).param("id", id).param("c", customerId).param("ref", certificateRef.strip()).param("r", reason.strip())
-            .param("f", validFrom).param("t", validTo).param("a", actor).update();
+                INSERT INTO savings.tax_exemption (tenant_id, exemption_id, customer_id, account_id, certificate_ref, reason,
+                    valid_from, valid_to, requested_by)
+                VALUES (tenancy.current_tenant(), :id, :c, :acct, :ref, :r, :f, :t, :a)
+                """).param("id", id).param("c", customerId).param("acct", accountId).param("ref", certificateRef.strip())
+            .param("r", reason.strip()).param("f", validFrom).param("t", validTo).param("a", actor).update();
         outbox.record(tenantId, "TaxExemptionRequested", "tax_exemption", id.toString(),
                 "{\"exemptionId\":\"%s\",\"customerNumber\":\"%s\"}".formatted(id, customerNumber), "tax-exemption:" + id);
         return exemption(id, today);
@@ -360,6 +382,8 @@ public class SavingsRateService {
     private List<TaxExemptionView> exemptionsWhere(UUID onlyId, LocalDate today) {
         return jdbc.sql("""
                 SELECT x.*, c.customer_number, concat_ws(' ', c.first_name, c.middle_name, c.last_name) AS member_name,
+                       (SELECT a.account_number FROM savings.deposit_account a
+                         WHERE a.tenant_id = x.tenant_id AND a.account_id = x.account_id) AS account_number,
                        (x.status = 'ACTIVE' OR (x.status = 'REVOKED' AND :today < x.revoked_on))
                          AND :today >= x.valid_from AND (x.valid_to IS NULL OR :today <= x.valid_to) AS exempt_today
                   FROM savings.tax_exemption x
@@ -368,7 +392,7 @@ public class SavingsRateService {
                  ORDER BY x.requested_at DESC
                 """).param("id", onlyId).param("today", today)
             .query((rs, i) -> new TaxExemptionView(rs.getObject("exemption_id", UUID.class), rs.getString("customer_number"),
-                    rs.getString("member_name"), rs.getString("certificate_ref"), rs.getString("reason"),
+                    rs.getString("member_name"), rs.getString("account_number"), rs.getString("certificate_ref"), rs.getString("reason"),
                     rs.getObject("valid_from", LocalDate.class), rs.getObject("valid_to", LocalDate.class), rs.getString("status"),
                     rs.getString("requested_by"), rs.getObject("requested_at", OffsetDateTime.class), rs.getString("decided_by"),
                     rs.getString("decision_reason"), rs.getString("revoked_by"), rs.getObject("revoked_on", LocalDate.class),

@@ -221,7 +221,23 @@ class SavingsRateIntegrationTest {
         assertEquals(today(), JsonPath.read(revoked, "$.revokedOn"));
         mvc.perform(get(S + "/accounts/" + account + "/closure-quote").with(TELLER)).andExpect(status().isOk())
             .andExpect(jsonPath("$.interestTax").value("1.09"));
-        mvc.perform(get(S + "/tax-exemptions").with(OPS)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+
+        // An exemption for one account (ADR-0085): only the member's own open account; it excludes a member-wide one.
+        String forAccount = "{\"customerNumber\":\"%s\",\"certificateRef\":\"KRA-EXM-2026-002\",\"reason\":\"Pension savings exemption\","
+                + "\"validFrom\":\"%s\",\"accountNumber\":\"%s\"}";
+        send(FIN, "/tax-exemptions", forAccount.formatted(MEMBER, today(), "NO-SUCH-ACCOUNT"), 404);
+        String accountExemption = send(FIN, "/tax-exemptions", forAccount.formatted(MEMBER, today(), account), 200);
+        assertEquals(account, JsonPath.read(accountExemption, "$.accountNumber"));
+        send(FIN, "/tax-exemptions", ask.formatted(MEMBER, today()), 409);
+        String accountExemptionId = JsonPath.read(accountExemption, "$.exemptionId");
+        send(SUP, "/tax-exemptions/" + accountExemptionId + "/approve", null, 200);
+        mvc.perform(get(S + "/accounts/" + account + "/closure-quote").with(TELLER)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.interestTax").value("0.00"));
+        send(FIN, "/tax-exemptions/" + accountExemptionId + "/revoke", "{\"reason\":\"Account no longer a pension account\"}", 200);
+        mvc.perform(get(S + "/accounts/" + account + "/closure-quote").with(TELLER)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.interestTax").value("1.09"));
+        mvc.perform(get(S + "/tax-exemptions").with(OPS)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[1].accountNumber").doesNotExist());
 
         // Banded tiers (ADR-0084): each slice earns its own rate. From tomorrow the first 10,000 earns 2% and the rest 7.3%
         // (the balance is 20,000 plus any interest already credited), shown at the highest rate reached (7.3%).
