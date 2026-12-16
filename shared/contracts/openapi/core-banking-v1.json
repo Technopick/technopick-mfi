@@ -5096,6 +5096,37 @@
         ],
         "type": "object"
       },
+      "LanguageSettings": {
+        "properties": {
+          "defaultLanguage": {
+            "type": "string"
+          },
+          "defaults": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LanguageUpdate": {
+        "properties": {
+          "defaultLanguage": {
+            "minLength": 1,
+            "pattern": "^(en|sw)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "defaultLanguage"
+        ],
+        "type": "object"
+      },
       "LimitCheck": {
         "properties": {
           "code": {
@@ -16207,6 +16238,54 @@
         },
         "tags": [
           "member-controller"
+        ]
+      }
+    },
+    "/api/v1/notifications/language": {
+      "get": {
+        "operationId": "Notification_language",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageSettings"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "notification-controller"
+        ]
+      },
+      "put": {
+        "operationId": "Notification_saveLanguage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LanguageUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageSettings"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "notification-controller"
         ]
       }
     },

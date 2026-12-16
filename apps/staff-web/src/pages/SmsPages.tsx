@@ -11,6 +11,7 @@ type MemberSms = Schemas["MemberSms"];
 type SmsView = Schemas["SmsView"];
 type SmsSettings = Schemas["SmsSettings"];
 type SmsOverview = Schemas["SmsOverview"];
+type LanguageSettings = Schemas["LanguageSettings"];
 
 const TEMPLATE_TEXT: Record<string, string> = {
   PAYMENT_LOAN: "Loan payment received",
@@ -221,6 +222,51 @@ function SettingsForm() {
   );
 }
 
+/** The institution's default language for members without a choice of their own (ADR-0087). */
+function LanguageForm() {
+  const api = useApi();
+  const { session } = useAuth();
+  const language = useLoad<LanguageSettings>("/api/v1/notifications/language");
+  const action = useAction();
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const canEdit = hasAnyRole(session, "SUPERVISOR");
+  const shown = chosen ?? language.data?.defaultLanguage ?? "en";
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const r = await action.run(() => api.put<LanguageSettings>("/api/v1/notifications/language", { defaultLanguage: shown }));
+    if (r) {
+      setNotice(`Members without a language of their own now get ${r.defaultLanguage === "sw" ? "Swahili" : "English"}.`);
+      setChosen(null);
+      language.reload();
+    }
+  }
+
+  if (language.loading && !language.data) return <Loading />;
+  return (
+    <Section title="Default language">
+      <ProblemBox problem={language.error ?? action.error} />
+      {notice && <p className="ok" role="status">{notice}</p>}
+      <p className="muted">USSD menus and SMS use a member's own language when they have chosen one, and this language otherwise.
+        Phones that are not a member's see it too.</p>
+      <form className="form" onSubmit={(e) => void save(e)}>
+        <fieldset disabled={!canEdit}>
+          <label>Default language for members
+            <select value={shown} onChange={(e) => setChosen(e.target.value)}>
+              <option value="en">English</option>
+              <option value="sw">Swahili</option>
+            </select>
+          </label>
+          {canEdit && <div className="actions"><button type="submit" disabled={action.busy}>Save default language</button></div>}
+        </fieldset>
+      </form>
+      {language.data?.defaults ? <p className="muted small">Not yet set: English.</p>
+        : language.data?.updatedBy && <p className="muted small">Last changed by {language.data.updatedBy}, {when(language.data.updatedAt)}</p>}
+    </Section>
+  );
+}
+
 /** Operations and supervisors: SMS settings and messages by status. */
 export function SmsPage() {
   const api = useApi();
@@ -253,6 +299,7 @@ export function SmsPage() {
     <>
       <h1>SMS to members</h1>
       <SettingsForm />
+      <LanguageForm />
       <Section title="Last seven days">
         <ProblemBox problem={overview.error} />
         <dl className="facts">{Object.entries(counts).map(([k, v]) => (

@@ -1337,6 +1337,7 @@ describe("screens", () => {
       resends: 0, ...extra });
     const { api, calls } = fakeApi({
       "GET /api/v1/notifications/settings": () => ({ enabled: true, signature: "Test Sacco", reminderHour: 8, tellerAlerts: true }),
+      "GET /api/v1/notifications/language": () => ({ defaultLanguage: "en", defaults: true }),
       "GET /api/v1/notifications/sms?status=FAILED": () => ({ lastSevenDays: { FAILED: 3 },
         messages: [failed("f-1"), failed("f-2"), failed("f-3", { resends: 3 })] }),
       "POST /api/v1/notifications/sms/resend": () => ({ resent: 1, refused: 1, outcomes: [
@@ -1364,6 +1365,9 @@ describe("screens", () => {
     const { api, calls } = fakeApi({
       "GET /api/v1/notifications/settings": () => settings,
       "PUT /api/v1/notifications/settings": () => ({ ...settings, enabled: true, updatedBy: "user:sup-1" }),
+      "GET /api/v1/notifications/language": () => ({ defaultLanguage: "en", defaults: true }),
+      "PUT /api/v1/notifications/language": () => ({ defaultLanguage: "sw", defaults: false, updatedBy: "user:sup-1",
+        updatedAt: "2026-12-16T08:00:00Z" }),
       "GET /api/v1/notifications/sms?status=FAILED": () => overview("FAILED"),
       "GET /api/v1/notifications/sms?status=QUEUED": () => overview("QUEUED"),
     });
@@ -1376,17 +1380,25 @@ describe("screens", () => {
     expect(await screen.findByText("SMS to members is on.")).toBeTruthy();
     expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ enabled: true, signature: "Test Sacco", senderId: "",
       ussdCode: "*483*1#", reminderHour: 8, tellerAlerts: true });
+    expect(screen.getByText("Not yet set: English.")).toBeTruthy();
+    await userEvent.selectOptions(screen.getByLabelText("Default language for members"), "sw");
+    await userEvent.click(screen.getByRole("button", { name: "Save default language" }));
+    expect(await screen.findByText("Members without a language of their own now get Swahili.")).toBeTruthy();
+    expect(calls.find((c) => c.method === "PUT" && c.path.endsWith("/language"))?.body).toEqual({ defaultLanguage: "sw" });
     await userEvent.selectOptions(screen.getByLabelText("Show"), "QUEUED");
     expect(await screen.findByText("None.")).toBeTruthy();
 
     const ops = fakeApi({
       "GET /api/v1/notifications/settings": () => settings,
+      "GET /api/v1/notifications/language": () => ({ defaultLanguage: "sw", defaults: false, updatedBy: "user:sup-1" }),
       "GET /api/v1/notifications/sms?status=FAILED": () => overview("FAILED"),
     });
     cleanup();
     renderAt("/sms", session("ops-1", "OPERATIONS"), ops.api);
     expect(await screen.findByText("Only a supervisor changes these settings.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save SMS settings" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save default language" })).toBeNull();
+    expect((screen.getByLabelText("Default language for members") as HTMLSelectElement).value).toBe("sw");
   });
 
   it("lets finance calculate IFRS 9 provisions, request a run, approve a colleague's and set rates", async () => {
