@@ -3,11 +3,13 @@ package ke.co.technopick.mfi.core.notification.api;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 import ke.co.technopick.mfi.core.identity.api.CurrentCaller;
 import ke.co.technopick.mfi.core.notification.application.SmsService;
+import ke.co.technopick.mfi.core.notification.application.SmsService.LanguageSettings;
 import ke.co.technopick.mfi.core.notification.application.SmsService.MemberSms;
 import ke.co.technopick.mfi.core.notification.application.SmsService.ResendResult;
 import ke.co.technopick.mfi.core.notification.application.SmsService.SmsOverview;
@@ -30,6 +32,8 @@ public class NotificationController {
 
     public record SmsSettingsUpdate(boolean enabled, @NotBlank String signature, String senderId, String ussdCode, int reminderHour,
                                     Boolean tellerAlerts) { }
+
+    public record LanguageUpdate(@NotBlank @Pattern(regexp = "^(en|sw)$") String defaultLanguage) { }
 
     public record SmsResend(@NotBlank @Size(min = 3, max = 300) String reason) { }
 
@@ -66,6 +70,18 @@ public class NotificationController {
     public SmsSettings saveSettings(@Valid @RequestBody SmsSettingsUpdate u) {
         return sms.saveSettings(caller.tenantId(), u.enabled(), u.signature(), u.senderId(), u.ussdCode(), u.reminderHour(),
                 u.tellerAlerts(), caller.actor());
+    }
+
+    @GetMapping(path = "/api/v1/notifications/language", produces = "application/json")
+    @PreAuthorize("hasAnyRole('OPERATIONS', 'SUPERVISOR')")
+    public LanguageSettings language() {
+        return sms.language(caller.tenantId());
+    }
+
+    @PutMapping(path = "/api/v1/notifications/language", produces = "application/json")
+    @PreAuthorize("hasRole('SUPERVISOR')")
+    public LanguageSettings saveLanguage(@Valid @RequestBody LanguageUpdate u) {
+        return sms.saveLanguage(caller.tenantId(), u.defaultLanguage(), caller.actor());
     }
 
     @GetMapping(path = "/api/v1/notifications/sms", produces = "application/json")

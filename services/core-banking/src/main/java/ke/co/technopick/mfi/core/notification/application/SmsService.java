@@ -51,6 +51,9 @@ public class SmsService {
 
     public record SmsOverview(Map<String, Integer> lastSevenDays, List<SmsView> messages) { }
 
+    /** The institution's default language for members without a choice of their own (ADR-0087). */
+    public record LanguageSettings(String defaultLanguage, boolean defaults, String updatedBy, OffsetDateTime updatedAt) { }
+
     private static final Logger LOG = LoggerFactory.getLogger(SmsService.class);
     private static final long[] BACKOFF_MINUTES = {1, 5, 15, 60};
     private static final String VIEW = """
@@ -199,7 +202,8 @@ public class SmsService {
             .param("c", c.id())
             .query((rs, i) -> new SmsPreferences(rs.getString(1), rs.getBoolean(2), rs.getBoolean(3), rs.getString(4),
                     rs.getObject(5, OffsetDateTime.class)))
-            .optional().orElse(new SmsPreferences("en", true, true, null, null));
+            .optional().orElseGet(() -> new SmsPreferences(
+                jdbc.sql("SELECT notify.default_language(tenancy.current_tenant())").query(String.class).single(), true, true, null, null));
         boolean enabled = jdbc.sql("SELECT EXISTS (SELECT 1 FROM notify.sms_settings WHERE enabled)").query(Boolean.class).single();
         List<SmsView> messages = jdbc.sql(VIEW + " WHERE m.customer_id = :c ORDER BY m.created_at DESC LIMIT 30")
             .param("c", c.id()).query((rs, i) -> view(rs)).list();
@@ -223,6 +227,30 @@ public class SmsService {
                 """).param("c", c).param("l", language).param("pay", paymentAlerts).param("rem", reminders).param("actor", actor)
             .update();
         return member(tenantId, customerNumber);
+    }
+
+    @Transactional(readOnly = true)
+    public LanguageSettings language(UUID tenantId) {
+        session.bind(tenantId);
+        return jdbc.sql("SELECT default_language, updated_by, updated_at FROM notify.language_settings")
+            .query((rs, i) -> new LanguageSettings(rs.getString(1), false, rs.getString(2), rs.getObject(3, OffsetDateTime.class)))
+            .optional().orElse(new LanguageSettings("en", true, null, null));
+    }
+
+    /** Members who chose a language keep it; everyone else (and phones that are not members') gets this one. */
+    @Transactional
+    public LanguageSettings saveLanguage(UUID tenantId, String language, String actor) {
+        session.bind(tenantId);
+        if (!"en".equals(language) && !"sw".equals(language)) {
+            throw new IllegalArgumentException("language must be en (English) or sw (Swahili)");
+        }
+        jdbc.sql("""
+                INSERT INTO notify.language_settings (tenant_id, default_language, updated_by)
+                VALUES (tenancy.current_tenant(), :l, :actor)
+                ON CONFLICT (tenant_id) DO UPDATE SET default_language = EXCLUDED.default_language,
+                    updated_by = EXCLUDED.updated_by, updated_at = clock_timestamp()
+                """).param("l", language).param("actor", actor).update();
+        return language(tenantId);
     }
 
     @Transactional(readOnly = true)

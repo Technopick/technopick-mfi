@@ -262,6 +262,30 @@ class UssdIntegrationTest {
                 SELECT count(*) FROM member.ussd_event WHERE tenant_id = ?::uuid AND event = 'LANGUAGE_CHANGED'
                 """, Integer.class, T));
 
+        // A default language per institution (ADR-0087): members without a choice and unknown phones get it; a member
+        // who chose English keeps it. Only a supervisor sets it.
+        String L = "/api/v1/notifications/language";
+        mvc.perform(get(L).with(staff("ops-1", "OPERATIONS"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.defaultLanguage").value("en")).andExpect(jsonPath("$.defaults").value(true));
+        mvc.perform(get(L).with(staff("teller-1", "TELLER"))).andExpect(status().isForbidden());
+        mvc.perform(put(L).with(staff("ops-1", "OPERATIONS")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"defaultLanguage\":\"sw\"}")).andExpect(status().isForbidden());
+        mvc.perform(put(L).with(staff("sup-1", "SUPERVISOR")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"defaultLanguage\":\"fr\"}")).andExpect(status().isBadRequest());
+        mvc.perform(put(L).with(staff("sup-1", "SUPERVISOR")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"defaultLanguage\":\"sw\"}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.defaultLanguage").value("sw")).andExpect(jsonPath("$.updatedBy").value("user:sup-1"));
+        starts("END Nambari hii ya simu haijasajiliwa", ussd("d1", "0711111111", ""));
+        starts("END Huduma ya simu bado haijawekwa kwako.", ussd("d2", "+254700000002", ""));
+        String other = owner().queryForObject("SELECT customer_number FROM customer.customer WHERE tenant_id = ?::uuid "
+                + "AND msisdn = '254700000002'", String.class, T);
+        mvc.perform(get("/api/v1/customers/" + other + "/sms").with(staff("teller-1", "TELLER"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.preferences.language").value("sw"));
+        starts("CON 1. Balances", ussd("d3", phone, "7391"));
+        mvc.perform(put(L).with(staff("sup-1", "SUPERVISOR")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"defaultLanguage\":\"en\"}")).andExpect(status().isOk());
+        starts("END This phone number is not registered", ussd("d4", "0711111111", ""));
+
         // Wrong PINs lock it (the earlier wrong attempt was cleared by the correct PIN).
         starts("END Wrong PIN. 2 attempts left", ussd("s10", phone, "0000"));
         starts("END Wrong PIN. 1 attempt left", ussd("s11", phone, "1111"));

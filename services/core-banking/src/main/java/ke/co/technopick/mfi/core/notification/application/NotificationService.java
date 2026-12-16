@@ -224,7 +224,7 @@ public class NotificationService {
             return false;
         }
         Member m = jdbc.sql("""
-                SELECT c.msisdn, c.status, COALESCE(p.language, 'en'), COALESCE(p.payment_alerts, true), COALESCE(p.reminders, true)
+                SELECT c.msisdn, c.status, COALESCE(p.language, notify.default_language(c.tenant_id)), COALESCE(p.payment_alerts, true), COALESCE(p.reminders, true)
                   FROM customer.customer c
                   LEFT JOIN notify.member_preference p ON p.tenant_id = c.tenant_id AND p.customer_id = c.customer_id
                  WHERE c.customer_id = :c

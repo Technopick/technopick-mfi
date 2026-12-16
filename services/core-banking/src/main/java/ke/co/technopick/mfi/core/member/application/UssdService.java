@@ -124,7 +124,7 @@ public class UssdService {
             .single();
         if (!s.msisdn().equals(msisdn)) {
             LOG.warn("USSD session {} reported with a different phone; refused", r.sessionId());
-            return end(Lang.EN, "sessionError");
+            return end(lang(null), "sessionError");
         }
         if (s.expired() || s.requests() >= 200) {
             event(r.sessionId(), s.customerId(), "SESSION_EXPIRED", null);
@@ -146,7 +146,7 @@ public class UssdService {
             boolean inactive = active.isEmpty() && !found.isEmpty();
             event(r.sessionId(), inactive ? found.getFirst().id() : null, inactive ? "NOT_ACTIVE" : "NOT_REGISTERED",
                     active.size() > 1 ? "phone shared by " + active.size() + " members" : null);
-            Lang l = inactive ? lang(found.getFirst().id()) : Lang.EN;
+            Lang l = lang(inactive ? found.getFirst().id() : null);
             return end(l, inactive ? "notActive" : "notRegistered", "visit");
         }
         C c = active.getFirst();
@@ -563,12 +563,13 @@ public class UssdService {
         return new UssdReply(s);
     }
 
+    /** The member's own language, or the institution's default (ADR-0087); tenant already bound. */
     private Lang lang(UUID customerId) {
         if (customerId == null) {
-            return Lang.EN;
+            return Lang.of(jdbc.sql("SELECT notify.default_language(tenancy.current_tenant())").query(String.class).single());
         }
-        return Lang.of(jdbc.sql("SELECT language FROM notify.member_preference WHERE customer_id = :c").param("c", customerId)
-            .query(String.class).optional().orElse("en"));
+        return Lang.of(jdbc.sql("SELECT notify.member_language(tenancy.current_tenant(), :c)").param("c", customerId)
+            .query(String.class).single());
     }
 
     private static Caller con(String s) {
